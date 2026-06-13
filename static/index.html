@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bifrost Flow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/drawflow.min.css" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">⬡</span>
+      <span class="brand-name">Bifrost</span><span class="brand-sub">Flow</span>
+    </div>
+    <div class="topbar-actions">
+      <span id="status" class="status status--off" title="Conexão com o Dispatcher">
+        <span class="status-dot"></span><span class="status-label">conectando…</span>
+      </span>
+      <button id="btn-reload" class="btn">Recarregar</button>
+      <button id="btn-clear" class="btn">Limpar</button>
+      <button id="btn-save" class="btn btn--primary">Salvar &amp; aplicar</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="palette">
+      <div class="palette-title">Paleta</div>
+      <div id="palette" class="palette-list"></div>
+      <div class="palette-hint">Arraste um nó para o canvas. Ligue a saída de um nó à entrada de outro para rotear os dados.</div>
+    </aside>
+
+    <section class="canvas-wrap">
+      <div id="drawflow" class="canvas"></div>
+      <div id="empty-hint" class="canvas-empty">
+        <div class="canvas-empty-card">
+          <div class="canvas-empty-icon">⬡</div>
+          <h2>Comece um fluxo</h2>
+          <p>Arraste um nó <b>Entrada</b> da paleta, conecte filtros ou transformações e termine em um nó <b>Saída</b> escolhendo o dispositivo e o protocolo de destino.</p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-empty">Selecione um nó para editar suas propriedades.</div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/vendor/drawflow.min.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

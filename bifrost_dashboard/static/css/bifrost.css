@@ -1,0 +1,391 @@
+/* ==========================================================================
+   Bifrost Dashboard — Design System v1
+   Baseado na identidade oficial (https://bifrost.kerlonr.com.br/)
+   Fontes: Reddit Sans (Marca/Headings) + Inter (UI) + JetBrains Mono (Dados)
+   ========================================================================== */
+
+:root {
+  /* Superfícies Dark-First Técnicas */
+  --bf-canvas: #111820;
+  --bf-dark: #1a2530;
+  --bf-surface: #212e3d;
+  --bf-surface-hover: #263547;
+  --bf-elevated: #2c3e57;
+  --bf-border: rgba(236, 240, 241, 0.09);
+  --bf-border-strong: #364b66;
+
+  /* Texto */
+  --bf-text: #ecf0f1;
+  --bf-text-secondary: #b0bec5;
+  --bf-text-muted: #7f8c8d;
+
+  /* Assinatura Bifrost */
+  --bf-blue: #3498db;
+  --bf-violet: #9b59b6;
+  --bf-gradient: linear-gradient(135deg, #3498db 0%, #9b59b6 100%);
+  --bf-gradient-hover: linear-gradient(135deg, #43a5e6 0%, #ab67c7 100%);
+
+  /* Estados Operacionais */
+  --bf-ok: #10b981;
+  --bf-warn: #f59e0b;
+  --bf-err: #ef4444;
+  --bf-info: #3498db;
+
+  /* Protocolos */
+  --proto-mqtt: #3498db;
+  --proto-espnow: #a86ce0;
+  --proto-lora: #f59e0b;
+  --proto-api: #14b8a6;
+
+  /* Flow Engine v2 — 9 Nós */
+  --node-input: #3498db;
+  --node-filter: #f59e0b;
+  --node-switch: #f97316;
+  --node-throttle: #ec4899;
+  --node-debounce: #f43f5e;
+  --node-transform: #9b59b6;
+  --node-timer: #06b6d4;
+  --node-debug: #818cf8;
+  --node-output: #10b981;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bf-canvas);
+  color: var(--bf-text);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-brand,
+h1,
+h2,
+h3,
+.kpi-value {
+  font-family: "Reddit Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono-tech {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fundo ambiental sutil herdado do site oficial */
+.bf-ambient-bg {
+  background-color: var(--bf-canvas);
+  background-image:
+    radial-gradient(640px circle at 8% 10%, rgba(52, 152, 219, 0.11), transparent 60%),
+    radial-gradient(560px circle at 92% 88%, rgba(155, 89, 182, 0.11), transparent 62%);
+  background-attachment: fixed;
+}
+
+/* Superfícies */
+.bf-card {
+  background: rgba(33, 46, 61, 0.84);
+  border: 1px solid var(--bf-border);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+}
+
+.bf-card-elevated {
+  background: var(--bf-elevated);
+  border: 1px solid var(--bf-border-strong);
+  border-radius: 12px;
+}
+
+.bf-panel {
+  background: rgba(26, 37, 48, 0.92);
+  border: 1px solid var(--bf-border);
+}
+
+/* Gradiente de texto e botões primários */
+.bf-text-gradient {
+  background: var(--bf-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bf-btn-primary {
+  background: var(--bf-gradient);
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bf-btn-primary:hover {
+  filter: brightness(1.07);
+  box-shadow: 0 6px 20px rgba(52, 152, 219, 0.25);
+}
+
+.bf-btn-primary:active {
+  transform: translateY(1px);
+}
+
+.bf-btn-secondary {
+  background: rgba(44, 62, 87, 0.72);
+  color: var(--bf-text);
+  border: 1px solid var(--bf-border-strong);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.bf-btn-secondary:hover {
+  background: var(--bf-elevated);
+  border-color: rgba(52, 152, 219, 0.55);
+}
+
+.bf-btn-danger {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.bf-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.6);
+}
+
+/* Inputs técnicos */
+.bf-input,
+.bf-select,
+.bf-textarea {
+  background: rgba(17, 24, 32, 0.85);
+  color: var(--bf-text);
+  border: 1px solid var(--bf-border-strong);
+  border-radius: 10px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bf-input:focus,
+.bf-select:focus,
+.bf-textarea:focus {
+  outline: none;
+  border-color: var(--bf-blue);
+  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.18);
+}
+
+.bf-input::placeholder,
+.bf-textarea::placeholder {
+  color: var(--bf-text-muted);
+}
+
+/* Navegação Sidebar */
+.bf-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.68rem 0.9rem;
+  border-radius: 10px;
+  color: var(--bf-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.bf-nav-item:hover {
+  color: var(--bf-text);
+  background: rgba(44, 62, 87, 0.48);
+}
+
+.bf-nav-item.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(52, 152, 219, 0.22), rgba(155, 89, 182, 0.2));
+  border-color: rgba(52, 152, 219, 0.42);
+  box-shadow: inset 3px 0 0 #3498db;
+}
+
+/* Badges de Protocolo */
+.badge-proto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.badge-mqtt {
+  color: #6cc2f5;
+  background: rgba(52, 152, 219, 0.15);
+  border-color: rgba(52, 152, 219, 0.4);
+}
+
+.badge-espnow {
+  color: #cfa4f5;
+  background: rgba(168, 108, 224, 0.15);
+  border-color: rgba(168, 108, 224, 0.4);
+}
+
+.badge-lora {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.badge-api,
+.badge-other {
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.15);
+  border-color: rgba(20, 184, 166, 0.4);
+}
+
+/* Pulsos e micro-interações */
+@keyframes bf-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 152, 219, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(52, 152, 219, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 152, 219, 0);
+  }
+}
+
+.bf-pulse-pairing {
+  animation: bf-pulse-ring 1.8s infinite;
+}
+
+@keyframes bf-flash-update {
+  0% {
+    border-color: rgba(52, 152, 219, 0.85);
+    box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.25);
+  }
+  100% {
+    border-color: var(--bf-border);
+    box-shadow: none;
+  }
+}
+
+.bf-flash {
+  animation: bf-flash-update 0.9s ease-out;
+}
+
+/* Flow Engine v2 Canvas */
+.flow-canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  background-color: #0e141b;
+  background-image: radial-gradient(rgba(176, 190, 197, 0.16) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border: 1px solid var(--bf-border-strong);
+  border-radius: 14px;
+  user-select: none;
+}
+
+.flow-node {
+  position: absolute;
+  width: 184px;
+  background: rgba(26, 37, 48, 0.96);
+  border: 1.5px solid var(--bf-border-strong);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  cursor: grab;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  z-index: 10;
+}
+
+.flow-node:active {
+  cursor: grabbing;
+}
+
+.flow-node.selected {
+  border-color: var(--bf-blue);
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.32), 0 14px 30px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.flow-node.has-error {
+  border-color: var(--bf-err);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
+}
+
+.flow-port {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--bf-dark);
+  border: 2px solid #94a3b8;
+  cursor: crosshair;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+  z-index: 25;
+}
+
+.flow-port:hover,
+.flow-port.connecting {
+  transform: scale(1.28);
+  border-color: var(--bf-blue);
+  background: var(--bf-blue);
+}
+
+.flow-port-in {
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.flow-port-in:hover {
+  transform: translateY(-50%) scale(1.28);
+}
+
+.flow-port-out {
+  right: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.flow-port-out:hover,
+.flow-port-out.connecting {
+  transform: translateY(-50%) scale(1.28);
+}
+
+.flow-wire-path {
+  fill: none;
+  stroke: #587291;
+  stroke-width: 2.25;
+  transition: stroke 0.12s ease, stroke-width 0.12s ease;
+  cursor: pointer;
+}
+
+.flow-wire-path:hover,
+.flow-wire-path.selected {
+  stroke: #3498db;
+  stroke-width: 3.25;
+}
+
+/* Scrollbar técnica discreta */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(127, 140, 141, 0.32);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(127, 140, 141, 0.55);
+}

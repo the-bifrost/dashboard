@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bifrost Dashboard</title>
+
+  <!-- Fontes: Reddit Sans (Marca/Headings) + Inter (UI) + JetBrains Mono (Dados) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Reddit+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Material Design Icons (MDI) -->
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css"
+  />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            bf: {
+              canvas: "#111820",
+              dark: "#1A2530",
+              surface: "#212E3D",
+              elevated: "#2C3E57",
+              blue: "#3498DB",
+              violet: "#9B59B6",
+              light: "#ECF0F1",
+              muted: "#7F8C8D",
+            },
+          },
+          fontFamily: {
+            brand: ['"Reddit Sans"', "Inter", "sans-serif"],
+            sans: ["Inter", "system-ui", "sans-serif"],
+            mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- HTMX & Chart.js -->
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <!-- Design System Bifrost -->
+  <link rel="stylesheet" href="/static/css/bifrost.css" />
+
+  <script>
+    window.BIFROST_DEFAULTS = {
+      dispatcherUrl: {{ default_dispatcher_url | tojson }},
+      apiKey: {{ default_api_key | tojson }},
+      version: {{ version | tojson }},
+    };
+  </script>
+</head>
+<body class="bf-ambient-bg text-bf-light min-h-screen antialiased selection:bg-bf-blue/30 selection:text-white">
+  <div class="flex min-h-screen">
+    <!-- Backdrop mobile -->
+    <div
+      id="mobile-sidebar-backdrop"
+      class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden lg:hidden"
+      onclick="BifrostApp.toggleSidebar(false)"
+    ></div>
+
+    <!-- Sidebar -->
+    <aside
+      id="app-sidebar"
+      class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 bf-panel border-r border-white/10 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200"
+    >
+      <!-- Logo / Marca Oficial -->
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-2">
+        <a
+          href="/"
+          hx-get="/views/overview"
+          hx-target="#view-container"
+          hx-push-url="/"
+          data-nav="overview"
+          class="flex items-center gap-2.5 min-w-0 group"
+          title="Bifrost Dashboard"
+        >
+          <img
+            src="/static/img/brand/logo-dark.png"
+            alt="Bifrost"
+            class="h-10 w-auto max-w-[152px] object-contain shrink-0"
+          />
+          <span
+            class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-white/10 text-sky-300 border border-sky-400/20 shrink-0"
+          >
+            v2.0
+          </span>
+        </a>
+        <button
+          type="button"
+          class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+          onclick="BifrostApp.toggleSidebar(false)"
+          aria-label="Fechar menu"
+        >
+          <i class="mdi mdi-close text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Navegação Principal (HTMX) -->
+      <nav class="flex-1 p-3.5 space-y-1.5 overflow-y-auto" aria-label="Navegação principal">
+        <div class="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+          Operação
+        </div>
+
+        <a
+          href="/"
+          hx-get="/views/overview"
+          hx-target="#view-container"
+          hx-push-url="/"
+          data-nav="overview"
+          class="bf-nav-item {% if active_view == 'overview' %}active{% endif %}"
+          onclick="BifrostApp.toggleSidebar(false)"
+        >
+          <i class="mdi mdi-view-dashboard-outline text-lg"></i>
+          <span class="flex-1">Overview & Telemetria</span>
+        </a>
+
+        <a
+          href="/devices"
+          hx-get="/views/devices"
+          hx-target="#view-container"
+          hx-push-url="/devices"
+          data-nav="devices"
+          class="bf-nav-item {% if active_view == 'devices' %}active{% endif %}"
+          onclick="BifrostApp.toggleSidebar(false)"
+        >
+          <i class="mdi mdi-chip text-lg"></i>
+          <span class="flex-1">Dispositivos & Pairing</span>
+          <span
+            id="nav-badge-devices"
+            class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-bf-blue/20 text-sky-300 border border-bf-blue/40 tabular-nums"
+          >0</span>
+        </a>
+
+        <a
+          href="/flows"
+          hx-get="/views/flows"
+          hx-target="#view-container"
+          hx-push-url="/flows"
+          data-nav="flows"
+          class="bf-nav-item {% if active_view == 'flows' %}active{% endif %}"
+          onclick="BifrostApp.toggleSidebar(false)"
+        >
+          <i class="mdi mdi-sitemap-outline text-lg"></i>
+          <span class="flex-1">Automações (Flows)</span>
+        </a>
+
+        <div class="px-3 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+          Sistema
+        </div>
+
+        <a
+          href="/settings"
+          hx-get="/views/settings"
+          hx-target="#view-container"
+          hx-push-url="/settings"
+          data-nav="settings"
+          class="bf-nav-item {% if active_view == 'settings' %}active{% endif %}"
+          onclick="BifrostApp.toggleSidebar(false)"
+        >
+          <i class="mdi mdi-cog-outline text-lg"></i>
+          <span class="flex-1">Conexão & Config</span>
+        </a>
+      </nav>
+
+      <!-- Card compacto de status da Dispatcher -->
+      <div class="p-3.5 border-t border-white/10">
+        <div class="rounded-xl bg-bf-canvas/80 border border-white/10 p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Dispatcher</span>
+            <span id="sidebar-api-pill" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+              <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+              Verificando…
+            </span>
+          </div>
+          <div id="sidebar-url" class="font-mono-tech text-[11px] text-slate-400 truncate" title="">
+            http://localhost:8000
+          </div>
+          <div class="flex items-center justify-between pt-1 border-t border-white/5 text-[11px]">
+            <span class="text-slate-400 flex items-center gap-1">
+              <i class="mdi mdi-lightning-bolt-outline text-sm text-bf-violet"></i>
+              WS /events
+            </span>
+            <span id="sidebar-ws-pill" class="font-medium text-slate-400">Desconectado</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Topbar -->
+      <header class="sticky top-0 z-30 h-16 px-4 lg:px-7 bg-bf-dark/85 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            class="lg:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+            onclick="BifrostApp.toggleSidebar(true)"
+            aria-label="Abrir menu"
+          >
+            <i class="mdi mdi-menu text-xl"></i>
+          </button>
+          <div class="min-w-0">
+            <h1 id="topbar-title" class="font-brand text-lg font-bold text-white truncate">
+              Overview & Telemetria
+            </h1>
+            <p id="topbar-subtitle" class="text-xs text-slate-400 truncate hidden sm:block">
+              Estado em tempo real, histórico e simulador de mensagens
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <!-- Indicador Pairing ativo (visível globalmente quando ativo) -->
+          <button
+            id="topbar-pairing-chip"
+            type="button"
+            hx-get="/views/devices"
+            hx-target="#view-container"
+            hx-push-url="/devices"
+            class="hidden items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-bf-blue/20 text-sky-300 border border-bf-blue/50 bf-pulse-pairing cursor-pointer"
+          >
+            <i class="mdi mdi-radar text-sm"></i>
+            <span>Pairing</span>
+            <span id="topbar-pairing-timer" class="font-mono-tech tabular-nums">--s</span>
+          </button>
+
+          <!-- Contador WS -->
+          <div
+            class="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-bf-surface/70 border border-white/10 text-xs text-slate-300 tabular-nums"
+            title="Eventos recebidos via WebSocket /events"
+          >
+            <i class="mdi mdi-pulse text-bf-blue text-sm"></i>
+            <span id="topbar-ws-count">0</span>
+            <span class="text-slate-500">ev</span>
+          </div>
+
+          <!-- Status API -->
+          <div
+            id="topbar-status-badge"
+            class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 border border-white/10 text-slate-300"
+          >
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span>Conectando</span>
+          </div>
+
+          <!-- Botão Atualizar -->
+          <button
+            type="button"
+            onclick="BifrostApp.refreshCurrentView(true)"
+            class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5"
+            title="Atualizar dados e testar conexão"
+          >
+            <i class="mdi mdi-refresh text-base"></i>
+            <span class="hidden sm:inline">Atualizar</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Banner elegante de Dispatcher Offline -->
+      <div id="offline-banner" class="hidden mx-4 lg:mx-7 mt-4">
+        <div class="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+              <i class="mdi mdi-lan-disconnect text-amber-400 text-xl"></i>
+            </div>
+            <div>
+              <p class="text-sm font-semibold text-amber-200">
+                Dispatcher v2.0.0 não alcançável no momento
+              </p>
+              <p class="text-xs text-amber-200/75 mt-0.5">
+                Não foi possível conectar em
+                <span id="offline-banner-url" class="font-mono-tech text-amber-100">http://localhost:8000</span>.
+                Verifique se a Dispatcher está rodando ou ajuste a URL/API Key.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onclick="BifrostApp.retryConnection()"
+              class="bf-btn-secondary px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5"
+            >
+              <i class="mdi mdi-refresh text-sm"></i>
+              Reconectar
+            </button>
+            <a
+              id="offline-banner-config-btn"
+              href="/settings"
+              hx-get="/views/settings"
+              hx-target="#view-container"
+              hx-push-url="/settings"
+              class="bf-btn-primary px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 {% if active_view == 'settings' %}hidden{% endif %}"
+            >
+              <i class="mdi mdi-cog-outline text-sm"></i>
+              Configurar
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Conteúdo Dinâmico (HTMX Target) -->
+      <main id="view-container" class="flex-1 p-4 lg:p-7 max-w-[1680px] w-full mx-auto">
+        {% include "partials/" + active_view + ".html" %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Global Reutilizável (ex.: Token 1x, CRUD Dispositivo, Aprovação) -->
+  <div
+    id="bf-modal-backdrop"
+    class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs items-center justify-center p-4"
+    onclick="if (event.target === this) BifrostApp.closeModal()"
+  >
+    <div
+      id="bf-modal-box"
+      class="bf-card border-white/15 w-full max-w-lg shadow-2xl overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <h3 id="bf-modal-title" class="font-brand text-base font-bold text-white">Modal</h3>
+        <button
+          type="button"
+          onclick="BifrostApp.closeModal()"
+          class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+          aria-label="Fechar"
+        >
+          <i class="mdi mdi-close text-lg"></i>
+        </button>
+      </div>
+      <div id="bf-modal-body" class="p-5"></div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div id="bf-toast-stack" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Scripts da Aplicação -->
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/flow-editor.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

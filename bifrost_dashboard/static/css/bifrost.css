@@ -292,7 +292,7 @@ h3,
 
 .flow-node {
   position: absolute;
-  width: 210px;
+  width: 184px;
   background: rgba(26, 37, 48, 0.96);
   border: 1.5px solid var(--bf-border-strong);
   border-radius: 12px;

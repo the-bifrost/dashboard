@@ -45,6 +45,7 @@
       this.ws = null;
       this.reconnectTimer = null;
       this.healthTimer = null;
+      this._healthPromise = null;
       this.listeners = new Map(); // event -> Set<fn>
     }
 
@@ -64,7 +65,7 @@
       localStorage.setItem(STORAGE_URL_KEY, cleanUrl);
       localStorage.setItem(STORAGE_APIKEY_KEY, cleanKey);
       this.emit("config_changed", { url: cleanUrl, apiKey: cleanKey });
-      this.reconnect();
+      return this.reconnect();
     }
 
     on(event, fn) {
@@ -126,14 +127,25 @@
         return data;
       } catch (err) {
         if (err.name === "AbortError") {
-          const timeoutErr = new Error("Tempo limite excedido ao conectar na Dispatcher.");
+          const timeoutErr = new Error(
+            `Tempo limite excedido ao conectar à Dispatcher em ${url}.`
+          );
           timeoutErr.status = 0;
           timeoutErr.offline = true;
           throw timeoutErr;
         }
         if (err.status === undefined) {
-          err.status = 0;
-          err.offline = true;
+          const rawMsg = String(err.message || "");
+          const isNetwork =
+            err instanceof TypeError ||
+            /failed to fetch|networkerror|load failed|fetch/i.test(rawMsg);
+          const friendly = isNetwork
+            ? `Não foi possível conectar à Dispatcher em ${url}. Verifique se o serviço está ativo.`
+            : rawMsg || `Dispatcher indisponível em ${url}.`;
+          const netErr = new Error(friendly);
+          netErr.status = 0;
+          netErr.offline = true;
+          throw netErr;
         }
         throw err;
       } finally {
@@ -141,32 +153,54 @@
       }
     }
 
+    async waitReady() {
+      if (this._healthPromise) {
+        await this._healthPromise;
+      }
+      return this.status.online;
+    }
+
     async checkHealth({ connectWs = true } = {}) {
+      const wasOnline = this.status.online;
       this.status.checking = true;
       this.emit("status_changed", { ...this.status });
 
-      try {
-        const res = await this.request("/", { timeoutMs: 3500 });
-        this.status.online = true;
-        this.status.system = res?.system || "Bifrost Dispatcher";
-        this.status.lastError = null;
-        this.status.lastCheckedAt = new Date().toISOString();
-        this.status.checking = false;
-        this.emit("status_changed", { ...this.status });
+      const run = (async () => {
+        try {
+          const res = await this.request("/", { timeoutMs: 3500 });
+          this.status.online = true;
+          this.status.system = res?.system || "Bifrost Dispatcher";
+          this.status.lastError = null;
+          this.status.lastCheckedAt = new Date().toISOString();
+          this.status.checking = false;
+          this.emit("status_changed", { ...this.status });
 
-        if (connectWs && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
-          this.connectWebSocket();
+          if (connectWs && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
+            this.connectWebSocket();
+          }
+          if (!wasOnline) {
+            this.emit("online", { ...this.status });
+          }
+          return { ok: true, data: res };
+        } catch (err) {
+          this.status.online = false;
+          this.status.system = null;
+          this.status.lastError = err.message || "Dispatcher indisponível";
+          this.status.lastCheckedAt = new Date().toISOString();
+          this.status.checking = false;
+          this.disconnectWebSocket();
+          this.emit("status_changed", { ...this.status });
+          return { ok: false, error: err };
         }
-        return { ok: true, data: res };
-      } catch (err) {
-        this.status.online = false;
-        this.status.system = null;
-        this.status.lastError = err.message || "Dispatcher indisponível";
-        this.status.lastCheckedAt = new Date().toISOString();
-        this.status.checking = false;
-        this.disconnectWebSocket();
-        this.emit("status_changed", { ...this.status });
-        return { ok: false, error: err };
+      })();
+
+      this._healthPromise = run;
+      try {
+        return await run;
+      } finally {
+        if (this._healthPromise === run) {
+          this._healthPromise = null;
+        }
       }
     }
 
@@ -253,12 +287,13 @@
 
     startPolling() {
       clearInterval(this.healthTimer);
-      this.checkHealth({ connectWs: true });
+      const initial = this.checkHealth({ connectWs: true });
       this.healthTimer = setInterval(() => {
         if (!this.status.online) {
           this.checkHealth({ connectWs: true });
         }
       }, 15000);
+      return initial;
     }
 
     // --- Endpoints tipados da Dispatcher v2.0.0 ---

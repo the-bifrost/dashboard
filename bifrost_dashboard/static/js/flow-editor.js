@@ -4,7 +4,9 @@
  * input, filter, switch, throttle, debounce, transform, timer, debug, output
  */
 (function () {
-  const POS_STORAGE_KEY = "bifrost.flow_positions.v1";
+  const POS_STORAGE_KEY = "bifrost.flow_positions.v2";
+  const NODE_W = 184;
+  const NODE_H = 66;
 
   const NODE_SPECS = {
     input: {
@@ -126,6 +128,7 @@
     positions: loadPositions(),
     debugLogs: [],
     drag: null,
+    view: { scale: 1, tx: 0, ty: 0 },
     initialized: false,
   };
 
@@ -220,13 +223,59 @@
         const ids = columns.get(col);
         ids.forEach((id, rIdx) => {
           ed.positions[posKey(flow.id, id)] = {
-            x: 38 + cIdx * 248,
-            y: 44 + rIdx * 124,
+            x: 24 + cIdx * 214,
+            y: 36 + rIdx * 108,
           };
         });
       });
 
     savePositions();
+  }
+
+  function applyStageTransform() {
+    const stage = document.getElementById("flow-stage");
+    if (!stage) return;
+    stage.style.transform = `translate(${ed.view.tx}px, ${ed.view.ty}px) scale(${ed.view.scale})`;
+  }
+
+  function fitToView() {
+    const canvas = document.getElementById("flow-canvas");
+    const flow = getActiveFlow();
+    if (!canvas || !flow || !flow.nodes.length) {
+      ed.view = { scale: 1, tx: 0, ty: 0 };
+      applyStageTransform();
+      return;
+    }
+
+    const cw = canvas.clientWidth || 740;
+    const ch = canvas.clientHeight || 500;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    flow.nodes.forEach((n) => {
+      const p = ed.positions[posKey(flow.id, n.id)] || { x: 24, y: 36 };
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + NODE_W);
+      maxY = Math.max(maxY, p.y + NODE_H);
+    });
+
+    const pad = 28;
+    const contentW = Math.max(1, maxX - minX);
+    const contentH = Math.max(1, maxY - minY);
+    const scaleX = (cw - pad * 2) / contentW;
+    const scaleY = (ch - pad * 2) / contentH;
+    const scale = Math.max(0.55, Math.min(1, scaleX, scaleY));
+
+    const scaledW = contentW * scale;
+    const scaledH = contentH * scale;
+    const tx = Math.round((cw - scaledW) / 2 - minX * scale);
+    const ty = Math.round(Math.max(pad, (ch - scaledH) / 2) - minY * scale);
+
+    ed.view = { scale: Number(scale.toFixed(3)), tx, ty };
+    applyStageTransform();
   }
 
   function normalizeDoc(raw) {
@@ -262,11 +311,16 @@
     renderPalette();
     bindCanvasPointerEvents();
 
+    if (window.BifrostAPI?.waitReady) {
+      await window.BifrostAPI.waitReady();
+    }
+
     if (window.BifrostAPI?.status?.online) {
       await reloadFromDispatcher({ silent: true });
     } else {
       ensurePositionsForFlow(getActiveFlow());
       renderAll();
+      requestAnimationFrame(() => fitToView());
     }
     renderDebugLogs();
   }
@@ -286,6 +340,7 @@
       clearError();
       ensurePositionsForFlow(getActiveFlow());
       renderAll();
+      requestAnimationFrame(() => fitToView());
       if (!silent) window.BifrostApp?.toast("Flows carregados da Dispatcher.", "ok");
     } catch (err) {
       if (!silent) window.BifrostApp?.toast(`Erro ao carregar /automations: ${err.message}`, "err");
@@ -398,6 +453,7 @@
     ed.connectingFrom = null;
     ensurePositionsForFlow(getActiveFlow());
     renderAll();
+    requestAnimationFrame(() => fitToView());
     renderDebugLogs();
   }
 
@@ -501,6 +557,7 @@
     if (!flow) return;
     computeAutoLayout(flow);
     renderCanvas();
+    fitToView();
   }
 
   function summarizeNodeConfig(node) {
@@ -592,9 +649,6 @@
   function renderWiresSvg(flow) {
     const svg = document.getElementById("flow-wires-svg");
     if (!svg || !flow) return;
-
-    const NODE_W = 210;
-    const NODE_H = 66;
 
     const paths = flow.wires
       .map((w, idx) => {
@@ -713,8 +767,9 @@
       if (!ed.drag) return;
       const flow = getActiveFlow();
       if (!flow) return;
-      const nx = Math.max(12, Math.round(ed.drag.origX + (evt.clientX - ed.drag.startX)));
-      const ny = Math.max(12, Math.round(ed.drag.origY + (evt.clientY - ed.drag.startY)));
+      const s = ed.view.scale || 1;
+      const nx = Math.max(12, Math.round(ed.drag.origX + (evt.clientX - ed.drag.startX) / s));
+      const ny = Math.max(12, Math.round(ed.drag.origY + (evt.clientY - ed.drag.startY) / s));
       ed.positions[posKey(flow.id, ed.drag.nodeId)] = { x: nx, y: ny };
 
       const nodeEl = document.querySelector(`.flow-node[data-node-id="${CSS.escape(ed.drag.nodeId)}"]`);
@@ -1138,6 +1193,7 @@
     deleteNode,
     deleteWire,
     autoLayout,
+    fitToView,
     renameNode,
     setNodeCfg,
     setNodeCfgNumber,

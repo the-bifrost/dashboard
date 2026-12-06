@@ -1,13 +1,13 @@
 <div id="view-flows" data-view="flows" class="space-y-4">
-  <!-- Barra Superior de Controle de Flows -->
-  <section class="bf-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2.5">
-      <div class="flex items-center gap-2">
-        <i class="mdi mdi-sitemap-outline text-bf-blue text-xl"></i>
+  <!-- Barra Superior de Controle de Flows (compacta: 1 linha em 1440px) -->
+  <section class="bf-card px-3.5 py-2.5 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+    <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 min-w-0">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <i class="mdi mdi-sitemap-outline text-bf-blue text-lg shrink-0"></i>
         <select
           id="flow-selector"
           onchange="BifrostFlowEditor.selectFlow(this.value)"
-          class="bf-select px-3 py-1.5 text-xs font-semibold min-w-[190px]"
+          class="bf-select px-2.5 py-1.5 text-xs font-semibold w-44"
         ></select>
       </div>
 
@@ -16,11 +16,11 @@
         type="text"
         placeholder="Nome do flow"
         oninput="BifrostFlowEditor.renameActiveFlow(this.value)"
-        class="bf-input px-3 py-1.5 text-xs w-44"
+        class="bf-input px-2.5 py-1.5 text-xs w-36"
       />
 
       <label
-        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-bf-canvas/80 border border-white/10 text-xs cursor-pointer select-none"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-bf-canvas/80 border border-white/10 text-xs cursor-pointer select-none shrink-0"
       >
         <input
           id="flow-enabled-toggle"
@@ -34,7 +34,7 @@
       <button
         type="button"
         onclick="BifrostFlowEditor.createFlow()"
-        class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1"
+        class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1 shrink-0"
         title="Criar novo flow"
       >
         <i class="mdi mdi-plus text-sm"></i>
@@ -44,18 +44,28 @@
       <button
         type="button"
         onclick="BifrostFlowEditor.deleteActiveFlow()"
-        class="bf-btn-danger px-2.5 py-1.5 rounded-lg text-xs"
+        class="bf-btn-danger px-2 py-1.5 rounded-lg text-xs shrink-0"
         title="Excluir flow atual"
       >
         <i class="mdi mdi-trash-can-outline text-sm"></i>
       </button>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap xl:flex-nowrap items-center gap-1.5 shrink-0">
+      <button
+        type="button"
+        onclick="BifrostFlowEditor.fitToView()"
+        class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1"
+        title="Enquadrar todos os nós na tela (Fit to view)"
+      >
+        <i class="mdi mdi-fit-to-screen-outline text-sm"></i>
+        Ajustar
+      </button>
+
       <button
         type="button"
         onclick="BifrostFlowEditor.autoLayout()"
-        class="bf-btn-secondary px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5"
+        class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1"
         title="Organizar nós automaticamente"
       >
         <i class="mdi mdi-auto-fix text-sm"></i>
@@ -65,7 +75,7 @@
       <button
         type="button"
         onclick="BifrostFlowEditor.openJsonModal()"
-        class="bf-btn-secondary px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5"
+        class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1"
       >
         <i class="mdi mdi-code-json text-sm"></i>
         JSON
@@ -74,7 +84,7 @@
       <button
         type="button"
         onclick="BifrostFlowEditor.reloadFromDispatcher()"
-        class="bf-btn-secondary px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5"
+        class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1"
         title="Recarregar GET /automations"
       >
         <i class="mdi mdi-cloud-download-outline text-sm"></i>
@@ -84,10 +94,10 @@
       <button
         type="button"
         onclick="BifrostFlowEditor.saveToDispatcher()"
-        class="bf-btn-primary px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+        class="bf-btn-primary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
       >
         <i class="mdi mdi-cloud-upload-outline text-sm"></i>
-        Salvar & Recarregar
+        Salvar & Aplicar
       </button>
     </div>
   </section>
@@ -132,8 +142,10 @@
     <!-- Canvas HTML + SVG -->
     <div class="xl:col-span-8">
       <div id="flow-canvas" class="flow-canvas-wrap h-[500px] w-full">
-        <svg id="flow-wires-svg" class="absolute inset-0 w-full h-full pointer-events-auto"></svg>
-        <div id="flow-nodes-layer" class="absolute inset-0 pointer-events-none"></div>
+        <div id="flow-stage" class="absolute inset-0 origin-top-left">
+          <svg id="flow-wires-svg" class="absolute inset-0 w-[2400px] h-[1400px] overflow-visible pointer-events-auto"></svg>
+          <div id="flow-nodes-layer" class="absolute inset-0 pointer-events-none"></div>
+        </div>
         <div
           id="flow-canvas-empty"
           class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs pointer-events-none"

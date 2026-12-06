@@ -46,7 +46,14 @@
   function formatTime(ts) {
     if (!ts) return "—";
     try {
-      const d = typeof ts === "number" ? new Date(ts > 1e12 ? ts : ts * 1000) : new Date(ts);
+      const normalized =
+        typeof ts === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(ts)
+          ? ts.replace(" ", "T")
+          : ts;
+      const d =
+        typeof normalized === "number"
+          ? new Date(normalized > 1e12 ? normalized : normalized * 1000)
+          : new Date(normalized);
       if (Number.isNaN(d.getTime())) return String(ts);
       return d.toLocaleTimeString("pt-BR", { hour12: false });
     } catch {
@@ -230,11 +237,23 @@
     const subEl = document.getElementById("topbar-subtitle");
     if (titleEl) titleEl.textContent = meta.title;
     if (subEl) subEl.textContent = meta.subtitle;
+
+    // P2.2: Ocultar botão "Configurar" no banner offline quando já estiver em /settings
+    const cfgBtn = document.getElementById("offline-banner-config-btn");
+    if (cfgBtn) {
+      if (viewName === "settings") cfgBtn.classList.add("hidden");
+      else cfgBtn.classList.remove("hidden");
+    }
   }
 
   async function initActiveView() {
     const viewName = detectActiveView();
     syncNavUI(viewName);
+
+    // Garante que o healthcheck inicial termine antes de decidir entre online/offline
+    if (window.BifrostAPI?.waitReady) {
+      await window.BifrostAPI.waitReady();
+    }
 
     if (viewName === "overview") {
       await loadOverview();
@@ -373,7 +392,11 @@
 
     grid.innerHTML = items
       .map(({ id, device, st }) => {
-        const payload = st?.payload || st || {};
+        const payload =
+          (st?.attributes && typeof st.attributes === "object" ? st.attributes : null) ||
+          st?.payload ||
+          st ||
+          {};
         const entries = Object.entries(payload).filter(
           ([k]) => !["timestamp", "updated_at", "last_seen", "device_id"].includes(k)
         );
@@ -810,9 +833,35 @@
     }
   }
 
+  function setPairingFeedback(message, tone = "warn") {
+    const el = document.getElementById("pairing-feedback");
+    if (!el) return;
+    if (!message) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    const cls =
+      tone === "err"
+        ? "mt-2 text-xs text-red-200 bg-red-500/12 border border-red-500/35 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5"
+        : "mt-2 text-xs text-amber-200 bg-amber-500/12 border border-amber-500/35 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5";
+    el.className = cls;
+    el.innerHTML = `<i class="mdi ${tone === "err" ? "mdi-alert-circle-outline text-red-400" : "mdi-lan-disconnect text-amber-400"} text-sm shrink-0"></i><span>${escHtml(message)}</span>`;
+  }
+
   async function togglePairing() {
+    setPairingFeedback("");
     const ttl = Number(document.getElementById("pairing-ttl-select")?.value || 120);
     const nextEnabled = !state.pairing.enabled;
+
+    if (!window.BifrostAPI.status.online) {
+      const { url } = window.BifrostAPI.getConfig();
+      const msg = `Dispatcher offline (${url}). Conecte-se antes de ativar o Modo Pairing.`;
+      setPairingFeedback(msg, "warn");
+      toast(msg, "warn");
+      return;
+    }
+
     try {
       const res = await window.BifrostAPI.setPairingStatus(nextEnabled, ttl);
       applyPairingState(res);
@@ -823,7 +872,9 @@
         nextEnabled ? "ok" : "info"
       );
     } catch (err) {
-      toast(`Falha ao alternar Pairing: ${err.message}`, "err");
+      const msg = err.message || "Falha ao alternar o Modo Pairing.";
+      setPairingFeedback(msg, "err");
+      toast(`Falha ao alternar Pairing: ${msg}`, "err");
     }
   }
 
@@ -1260,8 +1311,12 @@
     event.preventDefault();
     const url = document.getElementById("cfg-url")?.value.trim();
     const apiKey = document.getElementById("cfg-apikey")?.value.trim() || "";
-    window.BifrostAPI.setConfig({ url, apiKey });
-    toast("Configuração salva. Reconectando à Dispatcher…", "info");
+    const res = await window.BifrostAPI.setConfig({ url, apiKey });
+    if (res?.ok) {
+      toast(`Conectado à Dispatcher em ${url}!`, "ok");
+    } else {
+      toast(res?.error?.message || "Configuração salva, mas Dispatcher está offline.", "warn");
+    }
   }
 
   async function testSettingsConnection() {
@@ -1289,6 +1344,13 @@
   // --- Eventos WebSocket /events ---
   function bindWebSocketEvents() {
     window.BifrostAPI.on("status_changed", updateConnectionUI);
+
+    // Recarrega automaticamente a visão ativa quando a Dispatcher transita de offline -> online
+    window.BifrostAPI.on("online", () => {
+      if (state.activeView !== "settings") {
+        initActiveView();
+      }
+    });
 
     window.BifrostAPI.on("ws_any", ({ event, data }) => {
       pushLiveFeed(event, data);
@@ -1356,10 +1418,11 @@
   }
 
   // --- Bootstrap ---
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
     bindWebSocketEvents();
-    window.BifrostAPI.startPolling();
-    initActiveView();
+    syncNavUI(detectActiveView());
+    await window.BifrostAPI.startPolling();
+    await initActiveView();
 
     // Sincroniza quando HTMX troca de visão
     document.body.addEventListener("htmx:afterSwap", (evt) => {

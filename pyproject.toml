@@ -1,0 +1,18 @@
+[project]
+name = "bifrost-dashboard"
+version = "2.0.0-mvp"
+description = "Bifrost Dashboard — Interface web desacoplada para a Bifrost Dispatcher v2.0.0"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "jinja2>=3.1.4",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[project.scripts]
+bifrost-dashboard = "bifrost_dashboard.main:run"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"

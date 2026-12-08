@@ -6,6 +6,7 @@
         <i class="mdi mdi-sitemap-outline text-bf-blue text-lg shrink-0"></i>
         <select
           id="flow-selector"
+          aria-label="Escolher flow"
           onchange="BifrostFlowEditor.selectFlow(this.value)"
           class="bf-select px-2.5 py-1.5 text-xs font-semibold w-44"
         ></select>
@@ -13,6 +14,7 @@
 
       <input
         id="flow-name-input"
+          aria-label="Nome do flow"
         type="text"
         placeholder="Nome do flow"
         oninput="BifrostFlowEditor.renameActiveFlow(this.value)"
@@ -46,12 +48,14 @@
         onclick="BifrostFlowEditor.deleteActiveFlow()"
         class="bf-btn-danger px-2 py-1.5 rounded-lg text-xs shrink-0"
         title="Excluir flow atual"
+        aria-label="Excluir flow atual"
       >
         <i class="mdi mdi-trash-can-outline text-sm"></i>
       </button>
     </div>
 
     <div class="flex flex-wrap xl:flex-nowrap items-center gap-1.5 shrink-0">
+      <span id="flow-dirty" role="status" class="hidden text-[11px] font-semibold text-amber-300 whitespace-nowrap">● Não salvo</span>
       <button
         type="button"
         onclick="BifrostFlowEditor.fitToView()"
@@ -85,10 +89,10 @@
         type="button"
         onclick="BifrostFlowEditor.reloadFromDispatcher()"
         class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1"
-        title="Recarregar GET /automations"
+        title="Descartar mudanças e recarregar"
       >
         <i class="mdi mdi-cloud-download-outline text-sm"></i>
-        Carregar
+        Recarregar
       </button>
 
       <button
@@ -97,7 +101,7 @@
         class="bf-btn-primary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
       >
         <i class="mdi mdi-cloud-upload-outline text-sm"></i>
-        Salvar & Aplicar
+        Salvar e aplicar
       </button>
     </div>
   </section>
@@ -110,7 +114,7 @@
     <div class="flex items-start gap-2.5 text-xs text-red-200">
       <i class="mdi mdi-alert-octagon-outline text-red-400 text-lg shrink-0 mt-0.5"></i>
       <div>
-        <p class="font-semibold text-red-100">Erro de Validação (HTTP 422 · Flow Engine v2)</p>
+        <p class="font-semibold text-red-100">A Dispatcher recusou o flow</p>
         <p id="flow-error-detail" class="font-mono-tech text-[11px] text-red-200/90 mt-1 break-all"></p>
       </div>
     </div>
@@ -128,11 +132,11 @@
   <section class="bf-card px-4 py-3">
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-        Adicionar nó:
+        Adicionar:
       </span>
       <div id="flow-palette" class="flex flex-wrap items-center gap-1.5"></div>
-      <span id="flow-connect-hint" class="ml-auto text-[11px] text-slate-500 hidden xl:inline">
-        Clique na porta direita (●) de um nó e depois na esquerda (●) de outro para conectar.
+      <span id="flow-connect-hint" class="ml-auto text-[11px] text-slate-400">
+        Para ligar dois blocos: clique na bolinha direita de um e na esquerda do outro.
       </span>
     </div>
   </section>
@@ -151,7 +155,7 @@
           class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs pointer-events-none"
         >
           <i class="mdi mdi-sitemap-outline text-3xl mb-2 opacity-50"></i>
-          <p>Este flow ainda não possui nós. Clique em qualquer nó na paleta acima para começar.</p>
+          <p>Flow vazio. Comece por uma Entrada, depois ligue um Filtro e uma Saída.</p>
         </div>
       </div>
     </div>
@@ -161,14 +165,14 @@
       <div class="flex items-center justify-between pb-3 border-b border-white/10">
         <h3 class="font-brand text-sm font-bold text-white flex items-center gap-2">
           <i class="mdi mdi-tune-variant text-bf-blue"></i>
-          Inspector
+          Propriedades
         </h3>
         <span id="flow-inspector-badge" class="text-[11px] font-mono-tech text-slate-400">Nenhum selecionado</span>
       </div>
       <div id="flow-inspector-body" class="flex-1 overflow-y-auto pt-3 space-y-3 text-xs">
         <div class="h-full flex flex-col items-center justify-center text-center text-slate-500 px-4">
           <i class="mdi mdi-cursor-default-click-outline text-2xl mb-2 opacity-60"></i>
-          <p>Selecione um nó ou uma conexão (wire) no canvas para editar suas propriedades.</p>
+          <p>Clique em um bloco ou em uma ligação para editar.</p>
         </div>
       </div>
     </div>
@@ -179,7 +183,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <i class="mdi mdi-bug-outline text-indigo-400 text-lg"></i>
-        <h3 class="font-brand text-sm font-bold text-white">Debug Ao Vivo (WS <span class="font-mono-tech">debug</span>)</h3>
+        <h3 class="font-brand text-sm font-bold text-white">Depuração ao vivo</h3>
         <span
           id="flow-debug-count"
           class="text-[11px] font-mono-tech px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 tabular-nums"
@@ -210,7 +214,7 @@
       class="rounded-xl bg-bf-canvas/85 border border-white/10 p-3 h-40 overflow-y-auto font-mono-tech text-[11px] space-y-1.5"
     >
       <p class="text-slate-500">
-        Adicione um nó <span class="text-indigo-300">debug</span> no seu flow para inspecionar payloads ao vivo aqui.
+        Adicione um nó <span class="text-indigo-300">Depurar</span> ao flow para ver aqui as mensagens que passam por ele.
       </p>
     </div>
   </section>

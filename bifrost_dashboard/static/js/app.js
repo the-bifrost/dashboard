@@ -4,28 +4,16 @@
  */
 (function () {
   const VIEW_META = {
-    overview: {
-      title: "Overview & Telemetria",
-      subtitle: "Estado em tempo real, histórico SQLite e simulador de mensagens",
-    },
-    devices: {
-      title: "Dispositivos & Onboarding",
-      subtitle: "CRUD de nós, Modo Pairing com contagem regressiva e alertas de acesso",
-    },
-    flows: {
-      title: "Automações · Flow Engine v2",
-      subtitle: "Editor visual de grafos (9 nós), validação 422 e Debug ao vivo",
-    },
-    settings: {
-      title: "Conexão & Configurações",
-      subtitle: "URL da Dispatcher v2.0.0, API Key e diagnóstico REST / WebSocket",
-    },
+    overview: { title: "Painel", subtitle: "Como estão seus dispositivos agora" },
+    devices: { title: "Dispositivos", subtitle: "Cadastrar, parear e acompanhar o acesso" },
+    flows: { title: "Automações", subtitle: "Quando algo acontecer, faça outra coisa" },
+    settings: { title: "Configurações", subtitle: "Conexão com a Dispatcher" },
   };
 
   const state = {
     activeView: "overview",
     devices: [],
-    states: {},
+    states: Object.create(null),
     history: [],
     historyChart: null,
     liveFeed: [],
@@ -48,7 +36,7 @@
     try {
       const normalized =
         typeof ts === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(ts)
-          ? ts.replace(" ", "T")
+          ? `${ts.replace(" ", "T")}Z`
           : ts;
       const d =
         typeof normalized === "number"
@@ -99,7 +87,10 @@
     }, 4200);
   }
 
-  function openModal(title, htmlContent) {
+  let modalLocked = false;
+
+  function openModal(title, htmlContent, { locked = false } = {}) {
+    modalLocked = locked;
     const backdrop = document.getElementById("bf-modal-backdrop");
     const titleEl = document.getElementById("bf-modal-title");
     const bodyEl = document.getElementById("bf-modal-body");
@@ -108,6 +99,12 @@
     bodyEl.innerHTML = htmlContent;
     backdrop.classList.remove("hidden");
     backdrop.classList.add("flex");
+    bodyEl.querySelector("input:not([disabled]), select, textarea")?.focus();
+  }
+
+  // Clique fora ou Escape: ignorado quando o conteúdo não pode ser recuperado
+  function dismissModal() {
+    if (!modalLocked) closeModal();
   }
 
   function closeModal() {
@@ -115,6 +112,8 @@
     if (!backdrop) return;
     backdrop.classList.add("hidden");
     backdrop.classList.remove("flex");
+    // Apaga o conteúdo: o token de exibição única não pode ficar no DOM
+    document.getElementById("bf-modal-body")?.replaceChildren();
   }
 
   function toggleSidebar(open) {
@@ -197,11 +196,6 @@
       };
       sideWs.innerHTML = wsLabels[status.wsState] || wsLabels.disconnected;
     }
-
-    const wsCountEl = document.getElementById("topbar-ws-count");
-    if (wsCountEl) wsCountEl.textContent = String(status.eventCount || 0);
-    const kpiWs = document.getElementById("kpi-ws-events");
-    if (kpiWs) kpiWs.textContent = String(status.eventCount || 0);
 
     if (state.activeView === "settings") {
       renderSettingsDiagnostics(status);
@@ -301,7 +295,7 @@
         window.BifrostAPI.getStates(),
       ]);
       state.devices = Array.isArray(devices) ? devices : [];
-      state.states = states && typeof states === "object" ? states : {};
+      state.states = Object.assign(Object.create(null), states);
 
       populateHistoryDeviceSelect();
       updateOverviewKpis();
@@ -309,13 +303,16 @@
       await loadHistory();
     } catch (err) {
       if (err.status === 401) {
-        toast("API Key inválida ou ausente. Configure em Conexão & Config.", "err");
+        toast("API Key inválida ou ausente. Informe em Configurações.", "err");
       }
-      renderOverviewOffline(err.message);
+      renderOverviewOffline(
+        err.status === 401 ? "Informe a API Key em Configurações." : err.message,
+        err.status === 401 ? "Falta a API Key" : undefined
+      );
     }
   }
 
-  function renderOverviewOffline(reason = "") {
+  function renderOverviewOffline(reason = "", title = "Sem dados: Dispatcher offline") {
     const kpiDev = document.getElementById("kpi-devices");
     const kpiSt = document.getElementById("kpi-states");
     const kpiPr = document.getElementById("kpi-protocols");
@@ -328,16 +325,16 @@
       grid.innerHTML = `
         <div class="col-span-full rounded-xl bg-bf-canvas/60 border border-dashed border-white/10 py-10 px-4 text-center space-y-2">
           <i class="mdi mdi-server-network-off text-3xl text-slate-500"></i>
-          <p class="text-sm font-medium text-slate-300">Sem telemetria ao vivo (Dispatcher offline)</p>
+          <p class="text-sm font-medium text-slate-300">${escHtml(title)}</p>
           <p class="text-xs text-slate-500 max-w-md mx-auto">
-            ${escHtml(reason || "Inicie a Bifrost Dispatcher v2.0.0 ou ajuste a URL em Conexão & Config para carregar dispositivos, estados e histórico.")}
+            ${escHtml(reason || "Inicie a Dispatcher ou ajuste o endereço em Configurações.")}
           </p>
         </div>
       `;
     }
     const tbody = document.getElementById("history-table-body");
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="3" class="px-3 py-6 text-center text-slate-500">Conecte-se à Dispatcher para consultar GET /history.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="3" class="px-3 py-6 text-center text-slate-500">Conecte-se à Dispatcher para ver o histórico.</td></tr>`;
     }
   }
 
@@ -384,7 +381,7 @@
         <div class="col-span-full rounded-xl bg-bf-canvas/60 border border-dashed border-white/10 py-10 text-center space-y-2">
           <i class="mdi mdi-chip text-3xl text-slate-500"></i>
           <p class="text-sm font-medium text-slate-300">Nenhum dispositivo encontrado</p>
-          <p class="text-xs text-slate-500">Cadastre um dispositivo ou ative o Modo Pairing na aba Dispositivos.</p>
+          <p class="text-xs text-slate-500">Cadastre ou pareie um dispositivo na aba Dispositivos.</p>
         </div>
       `;
       return;
@@ -420,7 +417,7 @@
                 .join("")}
             </div>`
           : `<div class="mt-3 rounded-lg bg-bf-canvas/55 border border-white/5 px-3 py-3 text-[11px] text-slate-500">
-              Sem estado recebido ainda
+              Nenhum dado recebido ainda
             </div>`;
 
         return `
@@ -430,7 +427,7 @@
                 <div class="min-w-0">
                   <div class="font-mono-tech text-sm font-semibold text-white truncate">${escHtml(id)}</div>
                   <div class="text-[11px] text-slate-500 mt-0.5">
-                    ${lastSeen ? `Atualizado às ${escHtml(formatTime(lastSeen))}` : "Aguardando telemetria"}
+                    ${lastSeen ? `Atualizado às ${escHtml(formatTime(lastSeen))}` : entries.length ? "Último valor conhecido" : "Aguardando dados"}
                   </div>
                 </div>
                 ${protoBadge(device.protocol)}
@@ -441,17 +438,17 @@
             <div class="mt-3.5 pt-2.5 border-t border-white/5 flex items-center justify-between text-[11px]">
               <button
                 type="button"
-                onclick="BifrostApp.selectHistoryDevice('${escHtml(id)}')"
+                data-click="history" data-arg="${escHtml(id)}"
                 class="text-sky-300 hover:text-sky-200 flex items-center gap-1"
               >
                 <i class="mdi mdi-chart-line text-sm"></i> Histórico
               </button>
               <button
                 type="button"
-                onclick="BifrostApp.prefillSimulator('${escHtml(id)}')"
+                data-click="simulate" data-arg="${escHtml(id)}"
                 class="text-purple-300 hover:text-purple-200 flex items-center gap-1"
               >
-                <i class="mdi mdi-send-outline text-sm"></i> Simular
+                <i class="mdi mdi-send-outline text-sm"></i> Testar
               </button>
             </div>
           </div>
@@ -485,6 +482,7 @@
   function prefillSimulator(deviceId) {
     const src = document.getElementById("sim-src");
     if (src) {
+      document.getElementById("test-tools").open = true;
       src.value = deviceId;
       src.focus();
       src.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -579,7 +577,12 @@
       state.historyChart = null;
     }
 
-    if (!field || !state.history.length || typeof Chart === "undefined") {
+    const device = document.getElementById("hist-device-select")?.value;
+    const emptyText = document.getElementById("history-chart-empty-text");
+    if (emptyText) {
+      emptyText.textContent = device ? "Nenhum valor numérico para mostrar" : "Escolha um dispositivo para ver o gráfico";
+    }
+    if (!device || !field || !state.history.length || typeof Chart === "undefined") {
       if (emptyEl) emptyEl.classList.remove("hidden");
       return;
     }
@@ -739,7 +742,7 @@
     if (!window.BifrostAPI.status.online) {
       const tbody = document.getElementById("devices-table-body");
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Dispatcher offline. Conecte-se para gerenciar dispositivos e Pairing.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Dispatcher offline. Conecte-se para gerenciar dispositivos.</td></tr>`;
       }
       return;
     }
@@ -824,11 +827,11 @@
       if (active) {
         btn.className =
           "bf-btn-danger px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2";
-        btnLabel.textContent = "Desativar Pairing";
+        btnLabel.textContent = "Parar pareamento";
       } else {
         btn.className =
           "bf-btn-primary px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2";
-        btnLabel.textContent = "Ativar Pairing";
+        btnLabel.textContent = "Ativar pareamento";
       }
     }
   }
@@ -856,7 +859,7 @@
 
     if (!window.BifrostAPI.status.online) {
       const { url } = window.BifrostAPI.getConfig();
-      const msg = `Dispatcher offline (${url}). Conecte-se antes de ativar o Modo Pairing.`;
+      const msg = `Dispatcher offline (${url}). Conecte-se antes de ativar o pareamento.`;
       setPairingFeedback(msg, "warn");
       toast(msg, "warn");
       return;
@@ -867,8 +870,8 @@
       applyPairingState(res);
       toast(
         nextEnabled
-          ? `Modo Pairing ativado por ${res.remaining_seconds || ttl}s.`
-          : "Modo Pairing desativado.",
+          ? `Pareamento ativado por ${res.remaining_seconds || ttl}s.`
+          : "Pareamento desativado.",
         nextEnabled ? "ok" : "info"
       );
     } catch (err) {
@@ -900,7 +903,7 @@
       list.innerHTML = `
         <div class="rounded-xl bg-bf-canvas/60 border border-dashed border-white/10 py-8 text-center text-xs text-slate-500">
           <i class="mdi mdi-radar text-2xl block mb-1.5 opacity-50"></i>
-          Nenhum dispositivo pendente. Ative o Modo Pairing para descobrir novos nós.
+          Nada aguardando. Ative o pareamento para encontrar dispositivos novos.
         </div>
       `;
       return;
@@ -919,23 +922,23 @@
                 ${protoBadge(proto)}
               </div>
               <div class="font-mono-tech text-[11px] text-slate-400 truncate mt-1" title="${escHtml(cfgStr)}">
-                config sugerida: ${escHtml(cfgStr)}
+                configuração sugerida: ${escHtml(cfgStr)}
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onclick="BifrostApp.openApproveModal('${escHtml(devId)}')"
+                data-click="approve" data-arg="${escHtml(devId)}"
                 class="bf-btn-primary px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5"
               >
                 <i class="mdi mdi-check-decagram-outline text-sm"></i>
-                Aprovar & Provisionar
+                Aprovar
               </button>
               <button
                 type="button"
-                onclick="BifrostApp.rejectPending('${escHtml(devId)}')"
+                data-click="reject" data-arg="${escHtml(devId)}"
                 class="bf-btn-danger px-2.5 py-1.5 rounded-lg text-xs"
-                title="Descartar pendente"
+                title="Descartar pendente" aria-label="Descartar pendente"
               >
                 <i class="mdi mdi-close"></i>
               </button>
@@ -952,12 +955,11 @@
     const cfg = JSON.stringify(item?.suggested_config || {}, null, 2);
 
     openModal(
-      `Aprovar & Provisionar · ${deviceId}`,
+      `Aprovar ${deviceId}`,
       `
-      <form onsubmit="BifrostApp.confirmApprove(event, '${escHtml(deviceId)}')" class="space-y-4">
+      <form data-submit="approve" data-arg="${escHtml(deviceId)}" class="space-y-4">
         <p class="text-xs text-slate-400">
-          Ao aprovar, a Dispatcher gera um token de alta entropia, salva o hash no SQLite e envia
-          <span class="font-mono-tech text-slate-200">type: "provision"</span> pelo protocolo de origem.
+          Ao aprovar, a Dispatcher gera o token do dispositivo e o envia pelo mesmo protocolo em que ele apareceu.
         </p>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Protocolo</label>
@@ -968,12 +970,12 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">Configuração JSON (ex: address ou topic_out)</label>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Endereço (JSON): "address" ou "topic_out"</label>
           <textarea id="approve-config" rows="4" class="bf-textarea w-full px-3 py-2 text-xs font-mono-tech">${escHtml(cfg)}</textarea>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="BifrostApp.closeModal()" class="bf-btn-secondary px-3.5 py-2 rounded-lg text-xs">Cancelar</button>
-          <button type="submit" class="bf-btn-primary px-4 py-2 rounded-lg text-xs">Aprovar & Enviar Token</button>
+          <button type="button" data-click="close" class="bf-btn-secondary px-3.5 py-2 rounded-lg text-xs">Cancelar</button>
+          <button type="submit" class="bf-btn-primary px-4 py-2 rounded-lg text-xs">Aprovar e enviar token</button>
         </div>
       </form>
       `
@@ -1027,7 +1029,7 @@
       el.innerHTML = `
         <div class="rounded-xl bg-bf-canvas/60 border border-white/5 py-8 text-center text-xs text-slate-500">
           <i class="mdi mdi-shield-check-outline text-2xl text-emerald-400/60 block mb-1.5"></i>
-          Nenhum alerta de autenticação ou dispositivo não registrado.
+          Nenhum alerta.
         </div>
       `;
       return;
@@ -1038,13 +1040,15 @@
         const isAuth = al.kind === "auth_failed";
         const src = al.data?.envelope?.src || al.data?.device_id || al.data?.src || "desconhecido";
         const proto = al.data?.protocol || "";
+        const reasons = { missing_token: "sem token", invalid_token: "token inválido" };
+        const label = isAuth ? `Acesso negado: ${reasons[al.data?.reason] || "falha de autenticação"}` : "Não cadastrado";
         return `
           <div class="rounded-xl px-3.5 py-2.5 border ${isAuth ? "bg-red-500/10 border-red-500/35" : "bg-amber-500/10 border-amber-500/35"} flex items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <i class="mdi ${isAuth ? "mdi-lock-alert-outline text-red-400" : "mdi-help-network-outline text-amber-400"} text-sm"></i>
                 <span class="font-mono-tech text-xs font-semibold text-white">${escHtml(src)}</span>
-                <span class="text-[10px] uppercase font-semibold ${isAuth ? "text-red-300" : "text-amber-300"}">${escHtml(al.kind)}</span>
+                <span class="text-[10px] uppercase font-semibold ${isAuth ? "text-red-300" : "text-amber-300"}">${escHtml(label)}</span>
               </div>
               <p class="text-[11px] text-slate-400 mt-0.5">
                 ${proto ? `Via ${escHtml(proto)} · ` : ""}${escHtml(formatTime(al.ts))}
@@ -1089,17 +1093,17 @@
             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
               <button
                 type="button"
-                onclick="BifrostApp.openDeviceModal('${escHtml(dev.id)}')"
+                data-click="edit" data-arg="${escHtml(dev.id)}"
                 class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs"
-                title="Editar dispositivo"
+                title="Editar dispositivo" aria-label="Editar dispositivo"
               >
                 <i class="mdi mdi-pencil-outline"></i>
               </button>
               <button
                 type="button"
-                onclick="BifrostApp.deleteDevice('${escHtml(dev.id)}')"
+                data-click="delete" data-arg="${escHtml(dev.id)}"
                 class="bf-btn-danger px-2.5 py-1.5 rounded-lg text-xs"
-                title="Remover dispositivo"
+                title="Remover dispositivo" aria-label="Remover dispositivo"
               >
                 <i class="mdi mdi-trash-can-outline"></i>
               </button>
@@ -1123,9 +1127,9 @@
     openModal(
       isEdit ? `Editar Dispositivo · ${existing.id}` : "Cadastrar Novo Dispositivo",
       `
-      <form onsubmit="BifrostApp.submitDeviceModal(event, ${isEdit ? `'${escHtml(existing.id)}'` : "null"})" class="space-y-4">
+      <form data-submit="device" data-arg="${escHtml(isEdit ? existing.id : "")}" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">Device ID *</label>
+          <label for="dev-modal-id" class="block text-xs font-medium text-slate-300 mb-1">Nome (ID) *</label>
           <input
             id="dev-modal-id"
             type="text"
@@ -1137,24 +1141,24 @@
           />
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">Protocolo *</label>
-          <select id="dev-modal-proto" onchange="BifrostApp.applyProtocolConfigHint()" class="bf-select w-full px-3 py-2 text-xs">
+          <label for="dev-modal-proto" class="block text-xs font-medium text-slate-300 mb-1">Protocolo *</label>
+          <select id="dev-modal-proto" data-change="protocol" class="bf-select w-full px-3 py-2 text-xs">
             <option value="mqtt" ${proto === "mqtt" ? "selected" : ""}>MQTT</option>
             <option value="espnow" ${proto === "espnow" ? "selected" : ""}>ESP-NOW</option>
             <option value="lora" ${proto === "lora" ? "selected" : ""}>LoRa</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">Configuração JSON</label>
+          <label for="dev-modal-config" class="block text-xs font-medium text-slate-300 mb-1">Endereço (JSON)</label>
           <textarea id="dev-modal-config" rows="4" class="bf-textarea w-full px-3 py-2 text-xs font-mono-tech">${escHtml(cfg)}</textarea>
           <p class="text-[11px] text-slate-500 mt-1">
             MQTT: <span class="font-mono-tech">{"topic_out": "..."}</span> · ESP-NOW: <span class="font-mono-tech">{"address": "AA:BB:..."}</span> · LoRa: <span class="font-mono-tech">{"address": 12}</span>
           </p>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="BifrostApp.closeModal()" class="bf-btn-secondary px-3.5 py-2 rounded-lg text-xs">Cancelar</button>
+          <button type="button" data-click="close" class="bf-btn-secondary px-3.5 py-2 rounded-lg text-xs">Cancelar</button>
           <button type="submit" class="bf-btn-primary px-4 py-2 rounded-lg text-xs">
-            ${isEdit ? "Salvar Alterações" : "Cadastrar & Gerar Token"}
+            ${isEdit ? "Salvar Alterações" : "Cadastrar e gerar token"}
           </button>
         </div>
       </form>
@@ -1196,6 +1200,12 @@
         closeModal();
         toast(`Dispositivo '${editDeviceId}' atualizado.`, "ok");
       } else {
+        // POST /devices sobrescreve um ID existente e troca o token dele
+        const current = await window.BifrostAPI.getDevices();
+        if (current.some((d) => d.id === id)) {
+          toast(`Já existe um dispositivo '${id}'. Use editar.`, "warn");
+          return;
+        }
         const res = await window.BifrostAPI.createDevice({ id, protocol, config });
         closeModal();
         showOneTimeTokenModal(id, res.token, "Dispositivo cadastrado com sucesso!");
@@ -1208,7 +1218,7 @@
 
   function showOneTimeTokenModal(deviceId, token, heading) {
     openModal(
-      "Token de Autenticação (Exibição Única)",
+      "Token do dispositivo (aparece só agora)",
       `
       <div class="space-y-4">
         <div class="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3.5 flex items-start gap-2.5 text-xs text-amber-200">
@@ -1216,17 +1226,17 @@
           <div>
             <p class="font-semibold">${escHtml(heading)}</p>
             <p class="text-amber-200/80 mt-0.5">
-              A Dispatcher armazena apenas o hash SHA-256. Copie e grave este token no firmware de
-              <span class="font-mono-tech text-white">${escHtml(deviceId)}</span> agora — ele não será exibido novamente.
+              Copie e grave este token no firmware de
+              <span class="font-mono-tech text-white">${escHtml(deviceId)}</span> agora. Ele não será exibido novamente.
             </p>
           </div>
         </div>
 
         <div class="rounded-xl bg-bf-canvas border border-bf-blue/40 p-3 flex items-center justify-between gap-2">
-          <code class="font-mono-tech text-xs text-sky-300 break-all select-all">${escHtml(token || "—")}</code>
+          <code id="bf-token" class="font-mono-tech text-xs text-sky-300 break-all select-all">${escHtml(token || "—")}</code>
           <button
             type="button"
-            onclick="BifrostApp.copyText('${escHtml(token || "")}', 'Token copiado')"
+            data-click="copyToken"
             class="bf-btn-primary px-3 py-1.5 rounded-lg text-xs shrink-0 flex items-center gap-1"
           >
             <i class="mdi mdi-content-copy text-sm"></i>
@@ -1235,17 +1245,18 @@
         </div>
 
         <div class="flex justify-end">
-          <button type="button" onclick="BifrostApp.closeModal()" class="bf-btn-secondary px-4 py-2 rounded-lg text-xs">
-            Entendi, já copiei
+          <button type="button" data-click="close" class="bf-btn-secondary px-4 py-2 rounded-lg text-xs">
+            Já copiei
           </button>
         </div>
       </div>
-      `
+      `,
+      { locked: true }
     );
   }
 
   async function deleteDevice(deviceId) {
-    if (!window.confirm(`Remover o dispositivo '${deviceId}' da Dispatcher?`)) return;
+    if (!window.confirm(`Remover o dispositivo '${deviceId}'? Ele deixa de ser aceito.`)) return;
     try {
       await window.BifrostAPI.deleteDevice(deviceId);
       toast(`Dispositivo '${deviceId}' removido.`, "ok");
@@ -1322,12 +1333,11 @@
   async function testSettingsConnection() {
     const url = document.getElementById("cfg-url")?.value.trim();
     const apiKey = document.getElementById("cfg-apikey")?.value.trim() || "";
-    window.BifrostAPI.setConfig({ url, apiKey });
-    const res = await window.BifrostAPI.checkHealth({ connectWs: true });
+    const res = await window.BifrostAPI.setConfig({ url, apiKey });
     if (res.ok) {
-      toast(`GET / OK — ${res.data?.system || "Bifrost Dispatcher"}`, "ok");
+      toast(`Conexão OK: ${res.data?.system || "Bifrost Dispatcher"}`, "ok");
     } else {
-      toast(`Falha no GET /: ${res.error?.message || "Indisponível"}`, "err");
+      toast(`Sem conexão: ${res.error?.message || "indisponível"}`, "err");
     }
   }
 
@@ -1356,27 +1366,10 @@
       pushLiveFeed(event, data);
     });
 
-    window.BifrostAPI.on("ws:message", (data) => {
-      const env = data?.envelope || data;
-      const src = env?.src;
-      if (src && env?.payload) {
-        state.states[src] = {
-          ...(state.states[src] || {}),
-          payload: env.payload,
-          updated_at: Date.now(),
-        };
-        if (state.activeView === "overview") {
-          updateOverviewKpis();
-          renderOverviewDevices(src);
-        }
-      }
-    });
-
     window.BifrostAPI.on("ws:state_changed", (data) => {
-      const devId = data?.device_id || data?.id;
-      const nextState = data?.state || data?.new_state || data?.payload;
-      if (devId && nextState) {
-        state.states[devId] = { payload: nextState, updated_at: Date.now() };
+      const devId = data?.device_id;
+      if (devId && data.new_state) {
+        state.states[devId] = { ...data.new_state, updated_at: Date.now() };
         if (state.activeView === "overview") {
           updateOverviewKpis();
           renderOverviewDevices(devId);
@@ -1387,14 +1380,12 @@
     window.BifrostAPI.on("ws:device_discovered", (data) => {
       const devId = data?.device_id || data?.id || data?.envelope?.src;
       if (devId) {
-        const exists = state.pending.some((p) => (p.device_id || p.id) === devId);
-        if (!exists) {
-          state.pending.unshift({
-            device_id: devId,
-            protocol: data?.protocol || "mqtt",
-            suggested_config: data?.suggested_config || {},
-          });
-        }
+        state.pending = state.pending.filter((p) => (p.device_id || p.id) !== devId);
+        state.pending.unshift({
+          device_id: devId,
+          protocol: data?.protocol || "mqtt",
+          suggested_config: data?.suggested_config || {},
+        });
         renderPendingList();
         updateNavBadge();
         toast(`Novo dispositivo descoberto: ${devId}`, "info");
@@ -1417,12 +1408,42 @@
     });
   }
 
+  // IDs vêm de dispositivos (hostis): nunca interpolar em onclick=, usar data-*
+  function delegate(type, actions) {
+    document.addEventListener(type, (evt) => {
+      const el = evt.target.closest?.(`[data-${type}]`);
+      const action = el && actions[el.getAttribute(`data-${type}`)];
+      if (action) action(el.dataset.arg, evt);
+    });
+  }
+  delegate("click", {
+    history: selectHistoryDevice,
+    simulate: prefillSimulator,
+    approve: openApproveModal,
+    reject: rejectPending,
+    edit: openDeviceModal,
+    delete: deleteDevice,
+    close: closeModal,
+    copyToken: () => copyText(document.getElementById("bf-token").textContent, "Token copiado"),
+  });
+  delegate("submit", {
+    approve: (id, evt) => confirmApprove(evt, id),
+    device: (id, evt) => submitDeviceModal(evt, id || null),
+  });
+  delegate("change", { protocol: applyProtocolConfigHint });
+  document.addEventListener("keydown", (evt) => {
+    if (evt.key === "Escape") dismissModal();
+  });
+
   // --- Bootstrap ---
   document.addEventListener("DOMContentLoaded", async () => {
     bindWebSocketEvents();
     syncNavUI(detectActiveView());
     await window.BifrostAPI.startPolling();
-    await initActiveView();
+    // Quando online, o evento "online" já carregou a visão (exceto Configurações)
+    if (!window.BifrostAPI.status.online || state.activeView === "settings") {
+      await initActiveView();
+    }
 
     // Sincroniza quando HTMX troca de visão
     document.body.addEventListener("htmx:afterSwap", (evt) => {
@@ -1432,33 +1453,26 @@
     });
   });
 
-  // API pública para handlers inline nos templates
+  // API pública para handlers inline nos templates (somente conteúdo estático)
   window.BifrostApp = {
     toast,
     openModal,
     closeModal,
+    dismissModal,
     toggleSidebar,
     copyText,
     refreshCurrentView,
     retryConnection,
     renderOverviewDevices,
-    selectHistoryDevice,
-    prefillSimulator,
     loadHistory,
     renderHistoryChart,
     submitSimulator,
     clearLiveFeed,
     togglePairing,
     loadPending,
-    openApproveModal,
-    confirmApprove,
-    rejectPending,
     clearSecurityAlerts,
     renderDevicesTable,
     openDeviceModal,
-    applyProtocolConfigHint,
-    submitDeviceModal,
-    deleteDevice,
     toggleApiKeyVisibility,
     saveSettings,
     testSettingsConnection,

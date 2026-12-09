@@ -21,11 +21,19 @@ Acesse: `http://localhost:5173`
 ### Variáveis de ambiente opcionais
 - `DASHBOARD_HOST` (default: `0.0.0.0`)
 - `DASHBOARD_PORT` (default: `5173`)
-- `BIFROST_DISPATCHER_URL` (default: `http://localhost:8000`)
-- `BIFROST_API_KEY` (default: vazio)
+- `BIFROST_DISPATCHER_URL` (default: mesmo host da página, porta 8000)
+
+A API Key da Dispatcher é informada na tela **Configurações** e fica só no navegador. A variável `BIFROST_API_KEY` não é mais lida: o servidor a colocava no HTML, visível a qualquer visitante.
 
 ## Visões incluídas
-1. **Overview & Telemetria** (`/`) — cards de dispositivos (`GET /devices` + `GET /states` + `WS message`/`state_changed`), histórico SQLite (`GET /history`) com gráfico + tabela, simulador `POST /messages` e feed ao vivo `WS /events`.
+1. **Overview & Telemetria** (`/`) — cards de dispositivos (`GET /devices` + `GET /states` + `WS state_changed`), histórico SQLite (`GET /history`) com gráfico + tabela, simulador `POST /messages` e feed ao vivo `WS /events`.
 2. **Dispositivos & Onboarding** (`/devices`) — CRUD completo (`POST`/`PUT`/`DELETE /devices`) com modal de token exibição única, **Modo Pairing** com contagem regressiva (`GET`/`POST /onboarding/pairing`), lista ao vivo de descobertos (`WS device_discovered` + `POST /onboarding/pending/{id}/approve`) e alertas `auth_failed`/`device_unregistered`.
 3. **Automações / Flow Engine v2** (`/flows`) — múltiplos flows nomeados com toggle `enabled`, editor visual HTML+SVG/JS dos 9 nós (`input`, `filter`, `switch`, `throttle`, `debounce`, `transform`, `timer`, `debug`, `output`), validação HTTP 422 com feedback visual e painel **Debug ao vivo** (`WS debug`).
 4. **Conexão & Configurações** (`/settings`) — URL da Dispatcher, API Key (`X-API-Key` / `?api_key=`) e diagnóstico ao vivo (`GET /` + `WS /events`).
+
+## Testes
+
+```bash
+pip install pytest httpx
+python -m pytest -q tests
+```

@@ -10,7 +10,7 @@
 
   const NODE_SPECS = {
     input: {
-      label: "Input",
+      label: "Entrada",
       icon: "mdi-import",
       color: "#3498DB",
       hasIn: false,
@@ -18,7 +18,7 @@
       defaultConfig: { device_id: "sensor_01" },
     },
     filter: {
-      label: "Filter",
+      label: "Filtro",
       icon: "mdi-filter-outline",
       color: "#F59E0B",
       hasIn: true,
@@ -26,7 +26,7 @@
       defaultConfig: { field: "temp", op: "gt", value: 28 },
     },
     switch: {
-      label: "Switch",
+      label: "Desvio",
       icon: "mdi-source-branch",
       color: "#F97316",
       hasIn: true,
@@ -42,7 +42,7 @@
       },
     },
     throttle: {
-      label: "Throttle",
+      label: "Limitar",
       icon: "mdi-speedometer-slow",
       color: "#EC4899",
       hasIn: true,
@@ -50,7 +50,7 @@
       defaultConfig: { interval_seconds: 5, key_field: "" },
     },
     debounce: {
-      label: "Debounce",
+      label: "Estabilizar",
       icon: "mdi-timer-sand",
       color: "#F43F5E",
       hasIn: true,
@@ -58,7 +58,7 @@
       defaultConfig: { interval_seconds: 2, key_field: "" },
     },
     transform: {
-      label: "Transform",
+      label: "Transformar",
       icon: "mdi-function-variant",
       color: "#9B59B6",
       hasIn: true,
@@ -66,7 +66,7 @@
       defaultConfig: { set: { status: "alerta" }, expressions: { temp_f: "temp * 1.8 + 32" } },
     },
     timer: {
-      label: "Timer",
+      label: "Temporizador",
       icon: "mdi-clock-outline",
       color: "#06B6D4",
       hasIn: false,
@@ -74,7 +74,7 @@
       defaultConfig: { interval_seconds: 30, src: "timer_heartbeat", payload: { ping: true } },
     },
     debug: {
-      label: "Debug",
+      label: "Depurar",
       icon: "mdi-bug-outline",
       color: "#818CF8",
       hasIn: true,
@@ -82,7 +82,7 @@
       defaultConfig: {},
     },
     output: {
-      label: "Output",
+      label: "Saída",
       icon: "mdi-export",
       color: "#10B981",
       hasIn: true,
@@ -91,36 +91,18 @@
     },
   };
 
-  const DEFAULT_SAMPLE_DOC = {
-    flows: [
-      {
-        id: "alerta_temperatura",
-        name: "Alerta de Temperatura",
-        enabled: true,
-        nodes: [
-          { id: "in_sensor", type: "input", config: { device_id: "sensor_estufa" } },
-          { id: "flt_quente", type: "filter", config: { field: "temp", op: "gt", value: 28 } },
-          {
-            id: "tr_alerta",
-            type: "transform",
-            config: { set: { cmd: "ligar_exaustor" }, expressions: { temp_f: "temp * 1.8 + 32" } },
-          },
-          { id: "dbg_1", type: "debug", config: {} },
-          { id: "out_rele", type: "output", config: { device_id: "rele_exaustor" } },
-        ],
-        wires: [
-          { from: "in_sensor", to: "flt_quente" },
-          { from: "flt_quente", to: "tr_alerta" },
-          { from: "tr_alerta", to: "dbg_1" },
-          { from: "tr_alerta", to: "out_rele" },
-        ],
-      },
-    ],
-  };
+  const emptyDoc = () => ({
+    flows: [{ id: "flow_1", name: "Novo flow", enabled: true, nodes: [], wires: [] }],
+  });
+
+  const OP_LABELS = { eq: "=", neq: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤" };
 
   const ed = {
-    doc: structuredClone(DEFAULT_SAMPLE_DOC),
-    activeFlowId: "alerta_temperatura",
+    doc: emptyDoc(),
+    activeFlowId: "flow_1",
+    dirty: false, // há edição não salva
+    loaded: false, // já leu as automações da Dispatcher
+    devices: [],
     selectedNodeId: null,
     selectedWireIdx: null,
     connectingFrom: null,
@@ -279,8 +261,9 @@
   }
 
   function normalizeDoc(raw) {
-    if (!raw || typeof raw !== "object") return structuredClone(DEFAULT_SAMPLE_DOC);
-    if (Array.isArray(raw.flows) && raw.flows.length > 0) {
+    if (!raw || typeof raw !== "object") return null;
+    if (Array.isArray(raw.flows)) {
+      if (!raw.flows.length) return emptyDoc();
       return {
         flows: raw.flows.map((f) => ({
           id: f.id || "flow_1",
@@ -304,8 +287,22 @@
         ],
       };
     }
-    return structuredClone(DEFAULT_SAMPLE_DOC);
+    return null;
   }
+
+  function setDirty(value) {
+    ed.dirty = value;
+    document.getElementById("flow-dirty")?.classList.toggle("hidden", !value);
+  }
+
+  // Outra Dispatcher: o documento em memória não é o dela
+  window.BifrostAPI?.on("config_changed", () => {
+    ed.loaded = false;
+  });
+
+  window.addEventListener("beforeunload", (evt) => {
+    if (ed.dirty) evt.preventDefault();
+  });
 
   async function init() {
     renderPalette();
@@ -315,7 +312,8 @@
       await window.BifrostAPI.waitReady();
     }
 
-    if (window.BifrostAPI?.status?.online) {
+    setDirty(ed.dirty);
+    if (window.BifrostAPI?.status?.online && !ed.dirty) {
       await reloadFromDispatcher({ silent: true });
     } else {
       ensurePositionsForFlow(getActiveFlow());
@@ -330,9 +328,16 @@
       if (!silent) window.BifrostApp?.toast("Dispatcher offline. Usando rascunho local.", "warn");
       return;
     }
+    if (!silent && ed.dirty && !window.confirm("Descartar as alterações não salvas?")) return;
     try {
-      const raw = await window.BifrostAPI.getAutomations();
-      ed.doc = normalizeDoc(raw);
+      const [raw, devices] = await Promise.all([
+        window.BifrostAPI.getAutomations(),
+        window.BifrostAPI.getDevices().catch(() => []),
+      ]);
+      ed.devices = Array.isArray(devices) ? devices : [];
+      ed.doc = normalizeDoc(raw) || emptyDoc();
+      ed.loaded = true;
+      setDirty(false);
       ed.activeFlowId = ed.doc.flows[0]?.id || "";
       ed.selectedNodeId = null;
       ed.selectedWireIdx = null;
@@ -341,9 +346,12 @@
       ensurePositionsForFlow(getActiveFlow());
       renderAll();
       requestAnimationFrame(() => fitToView());
-      if (!silent) window.BifrostApp?.toast("Flows carregados da Dispatcher.", "ok");
+      if (!silent) window.BifrostApp?.toast("Automações recarregadas.", "ok");
     } catch (err) {
-      if (!silent) window.BifrostApp?.toast(`Erro ao carregar /automations: ${err.message}`, "err");
+      ed.loaded = false;
+      ensurePositionsForFlow(getActiveFlow());
+      renderAll();
+      window.BifrostApp?.toast(`Erro ao carregar automações: ${err.message}`, "err");
     }
   }
 
@@ -354,10 +362,14 @@
       return;
     }
 
+    if (!ed.loaded && !window.confirm("As automações atuais não foram carregadas. Salvar substitui todas. Continuar?")) {
+      return;
+    }
+
     const payload = {
       flows: ed.doc.flows.map((f) => ({
         id: f.id,
-        name: f.name,
+        name: f.name || f.id,
         enabled: Boolean(f.enabled),
         nodes: f.nodes.map((n) => ({ id: n.id, type: n.type, config: n.config || {} })),
         wires: f.wires.map((w) => {
@@ -370,11 +382,13 @@
 
     try {
       await window.BifrostAPI.saveAutomations(payload);
-      window.BifrostApp?.toast("Automações validadas e recarregadas com hot-reload!", "ok");
+      ed.loaded = true;
+      setDirty(false);
+      window.BifrostApp?.toast("Automações salvas e já em funcionamento.", "ok");
     } catch (err) {
       if (err.status === 422) {
         showError(err.message);
-        window.BifrostApp?.toast("Flow rejeitado pela validação (HTTP 422).", "err");
+        window.BifrostApp?.toast("A Dispatcher recusou o flow. Veja o erro acima.", "err");
       } else {
         window.BifrostApp?.toast(`Falha ao salvar automações: ${err.message}`, "err");
       }
@@ -408,7 +422,7 @@
         ([type, spec]) => `
         <button
           type="button"
-          onclick="BifrostFlowEditor.addNode('${type}')"
+          data-flow-click="addNode" data-arg="${type}"
           class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-bf-canvas/85 border border-white/10 hover:border-white/30 text-slate-200 flex items-center gap-1.5 transition-colors"
           title="Adicionar nó ${spec.label}"
         >
@@ -460,14 +474,17 @@
   function renameActiveFlow(newName) {
     const flow = getActiveFlow();
     if (!flow) return;
-    flow.name = newName || flow.id;
-    renderFlowHeader();
+    flow.name = newName;
+    setDirty(true);
+    const option = document.getElementById("flow-selector")?.selectedOptions[0];
+    if (option) option.textContent = `${flow.enabled ? "● " : "○ "}${newName || flow.id} (${flow.nodes.length})`;
   }
 
   function toggleActiveFlow(enabled) {
     const flow = getActiveFlow();
     if (!flow) return;
     flow.enabled = Boolean(enabled);
+    setDirty(true);
     renderFlowHeader();
   }
 
@@ -484,6 +501,7 @@
       nodes: [],
       wires: [],
     });
+    setDirty(true);
     ed.activeFlowId = id;
     ed.selectedNodeId = null;
     ed.selectedWireIdx = null;
@@ -498,6 +516,7 @@
     const flow = getActiveFlow();
     if (!flow || !window.confirm(`Excluir o flow '${flow.name}'?`)) return;
     ed.doc.flows = ed.doc.flows.filter((f) => f.id !== flow.id);
+    setDirty(true);
     ed.activeFlowId = ed.doc.flows[0].id;
     ed.selectedNodeId = null;
     ed.selectedWireIdx = null;
@@ -528,6 +547,7 @@
       y: 50 + ((offset * 2) % 280),
     };
     savePositions();
+    setDirty(true);
 
     ed.selectedNodeId = id;
     ed.selectedWireIdx = null;
@@ -538,6 +558,7 @@
     const flow = getActiveFlow();
     if (!flow) return;
     flow.nodes = flow.nodes.filter((n) => n.id !== nodeId);
+    setDirty(true);
     flow.wires = flow.wires.filter((w) => w.from !== nodeId && w.to !== nodeId);
     if (ed.selectedNodeId === nodeId) ed.selectedNodeId = null;
     if (ed.connectingFrom === nodeId) ed.connectingFrom = null;
@@ -548,6 +569,7 @@
     const flow = getActiveFlow();
     if (!flow) return;
     flow.wires.splice(idx, 1);
+    setDirty(true);
     ed.selectedWireIdx = null;
     renderAll();
   }
@@ -564,11 +586,11 @@
     const c = node.config || {};
     switch (node.type) {
       case "input":
-        return c.device_id ? `src = ${c.device_id}` : "qualquer dispositivo";
+        return c.device_id ? `de ${c.device_id}` : "de qualquer dispositivo";
       case "output":
-        return c.device_id ? `dst → ${c.device_id}` : "sem destino";
+        return c.device_id ? `para ${c.device_id}` : "sem destino";
       case "filter":
-        return `${c.field || "?"} ${c.op || "eq"} ${c.value ?? "?"}`;
+        return `${c.field || "?"} ${OP_LABELS[c.op] || "="} ${c.value ?? "?"}`;
       case "switch":
         return `${c.field || "?"} (${(c.cases || []).length} casos)`;
       case "throttle":
@@ -579,10 +601,10 @@
       case "transform": {
         const sCnt = Object.keys(c.set || {}).length;
         const eCnt = Object.keys(c.expressions || {}).length;
-        return `${sCnt} set · ${eCnt} expr AST`;
+        return `${sCnt} fixos · ${eCnt} cálculos`;
       }
       case "debug":
-        return "emite WS /events debug";
+        return "mostra no painel abaixo";
       default:
         return "";
     }
@@ -633,7 +655,7 @@
                 <i class="mdi ${spec.icon} text-sm shrink-0" style="color:${spec.color}"></i>
                 <span class="font-mono-tech text-xs font-semibold text-white truncate">${escHtml(node.id)}</span>
               </div>
-              <span class="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-black/30 text-slate-300">${escHtml(node.type)}</span>
+              <span class="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-black/30 text-slate-300">${escHtml(spec.label)}</span>
             </div>
             <div class="px-3 py-2 text-[11px] font-mono-tech text-slate-300 truncate">
               ${escHtml(summarizeNodeConfig(node))}
@@ -717,6 +739,7 @@
                 newWire.branch = firstBranch;
               }
               flow.wires.push(newWire);
+              setDirty(true);
               ed.selectedWireIdx = flow.wires.length - 1;
               ed.selectedNodeId = null;
             }
@@ -762,6 +785,9 @@
       ed.connectingFrom = null;
       renderAll();
     });
+
+    if (ed.windowBound) return;
+    ed.windowBound = true;
 
     window.addEventListener("pointermove", (evt) => {
       if (!ed.drag) return;
@@ -809,13 +835,13 @@
             type="text"
             value="${escHtml(w.branch || "")}"
             placeholder="ex: alto, normal, default"
-            oninput="BifrostFlowEditor.updateWireBranch(${ed.selectedWireIdx}, this.value)"
+            data-flow-input="branch" data-arg="${ed.selectedWireIdx}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
         <button
           type="button"
-          onclick="BifrostFlowEditor.deleteWire(${ed.selectedWireIdx})"
+          data-flow-click="deleteWire" data-arg="${ed.selectedWireIdx}"
           class="bf-btn-danger w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
         >
           <i class="mdi mdi-link-variant-off text-sm"></i>
@@ -831,46 +857,47 @@
       body.innerHTML = `
         <div class="h-full flex flex-col items-center justify-center text-center text-slate-500 px-4">
           <i class="mdi mdi-cursor-default-click-outline text-2xl mb-2 opacity-60"></i>
-          <p>Selecione um nó ou uma conexão (wire) no canvas para editar suas propriedades.</p>
+          <p>Clique em um bloco ou em uma ligação para editar.</p>
         </div>
       `;
       return;
     }
 
     const spec = NODE_SPECS[node.type] || NODE_SPECS.debug;
-    badge.innerHTML = `<span style="color:${spec.color}">${escHtml(node.type.toUpperCase())}</span>`;
+    badge.innerHTML = `<span style="color:${spec.color}">${escHtml(spec.label)}</span>`;
 
     const fieldsHtml = buildNodeFieldsHtml(node);
     body.innerHTML = `
       <div>
-        <label class="block text-[11px] text-slate-400 mb-1">ID do Nó</label>
+        <label class="block text-[11px] text-slate-400 mb-1">Nome do bloco</label>
         <input
           type="text"
           value="${escHtml(node.id)}"
-          onchange="BifrostFlowEditor.renameNode('${escHtml(node.id)}', this.value)"
+          data-flow-change="rename" data-arg="${escHtml(node.id)}"
           class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
         />
       </div>
 
       ${fieldsHtml}
 
-      <div class="pt-2 border-t border-white/10">
-        <label class="block text-[11px] text-slate-400 mb-1">Config JSON Avançado</label>
+      <details class="pt-2 border-t border-white/10" ${["switch", "transform"].includes(node.type) ? "open" : ""}>
+        <summary class="text-[11px] text-slate-400 mb-1 cursor-pointer">Avançado (JSON)</summary>
         <textarea
           id="insp-raw-config"
           rows="4"
-          onchange="BifrostFlowEditor.updateNodeRawConfig('${escHtml(node.id)}', this.value)"
+          aria-label="Configuração em JSON"
+          data-flow-change="raw" data-arg="${escHtml(node.id)}"
           class="bf-textarea w-full px-2.5 py-2 text-[11px] font-mono-tech"
         >${escHtml(JSON.stringify(node.config || {}, null, 2))}</textarea>
-      </div>
+      </details>
 
       <button
         type="button"
-        onclick="BifrostFlowEditor.deleteNode('${escHtml(node.id)}')"
+        data-flow-click="deleteNode" data-arg="${escHtml(node.id)}"
         class="bf-btn-danger w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
       >
         <i class="mdi mdi-trash-can-outline text-sm"></i>
-        Excluir Nó
+        Excluir bloco
       </button>
     `;
   }
@@ -882,11 +909,13 @@
     if (node.type === "input" || node.type === "output") {
       return `
         <div>
-          <label class="block text-[11px] text-slate-400 mb-1">Device ID ${node.type === "input" ? "(vazio = todos)" : "*"}</label>
+          <label class="block text-[11px] text-slate-400 mb-1">Dispositivo ${node.type === "input" ? "(vazio = todos)" : "*"}</label>
+          <datalist id="flow-device-list">${ed.devices.map((d) => `<option value="${escHtml(d.id)}"></option>`).join("")}</datalist>
           <input
             type="text"
+            list="flow-device-list"
             value="${escHtml(c.device_id || "")}"
-            oninput="BifrostFlowEditor.setNodeCfg('${id}', 'device_id', this.value)"
+            data-flow-input="text" data-key="device_id" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -897,19 +926,19 @@
       const ops = ["eq", "neq", "gt", "gte", "lt", "lte"];
       return `
         <div>
-          <label class="block text-[11px] text-slate-400 mb-1">Campo do Payload (ex: temp ou sensor.temp)</label>
+          <label class="block text-[11px] text-slate-400 mb-1">Campo da mensagem (ex: temp ou sensor.temp)</label>
           <input
             type="text"
             value="${escHtml(c.field || "")}"
-            oninput="BifrostFlowEditor.setNodeCfg('${id}', 'field', this.value)"
+            data-flow-input="text" data-key="field" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">Operador</label>
-            <select onchange="BifrostFlowEditor.setNodeCfg('${id}', 'op', this.value)" class="bf-select w-full px-2.5 py-2 text-xs font-mono-tech">
-              ${ops.map((op) => `<option value="${op}" ${c.op === op ? "selected" : ""}>${op}</option>`).join("")}
+            <select data-flow-change="text" data-key="op" data-arg="${id}" class="bf-select w-full px-2.5 py-2 text-xs font-mono-tech">
+              ${ops.map((op) => `<option value="${op}" ${c.op === op ? "selected" : ""}>${OP_LABELS[op]}</option>`).join("")}
             </select>
           </div>
           <div>
@@ -917,7 +946,7 @@
             <input
               type="text"
               value="${escHtml(c.value ?? "")}"
-              onchange="BifrostFlowEditor.setNodeCfgTyped('${id}', 'value', this.value)"
+              data-flow-change="typed" data-key="value" data-arg="${id}"
               class="bf-input w-full px-2.5 py-2 text-xs font-mono-tech"
             />
           </div>
@@ -934,7 +963,7 @@
             step="0.1"
             min="0.1"
             value="${escHtml(c.interval_seconds ?? 5)}"
-            onchange="BifrostFlowEditor.setNodeCfgNumber('${id}', 'interval_seconds', this.value)"
+            data-flow-change="number" data-key="interval_seconds" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -944,7 +973,7 @@
             type="text"
             value="${escHtml(c.key_field || "")}"
             placeholder="agrupar por campo do payload"
-            oninput="BifrostFlowEditor.setNodeCfg('${id}', 'key_field', this.value)"
+            data-flow-input="text" data-key="key_field" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -960,7 +989,7 @@
             step="1"
             min="1"
             value="${escHtml(c.interval_seconds ?? 30)}"
-            onchange="BifrostFlowEditor.setNodeCfgNumber('${id}', 'interval_seconds', this.value)"
+            data-flow-change="number" data-key="interval_seconds" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -969,7 +998,7 @@
           <input
             type="text"
             value="${escHtml(c.src || "timer")}"
-            oninput="BifrostFlowEditor.setNodeCfg('${id}', 'src', this.value)"
+            data-flow-input="text" data-key="src" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -983,7 +1012,7 @@
           <input
             type="text"
             value="${escHtml(c.field || "")}"
-            oninput="BifrostFlowEditor.setNodeCfg('${id}', 'field', this.value)"
+            data-flow-input="text" data-key="field" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -992,7 +1021,7 @@
           <input
             type="text"
             value="${escHtml(c.default_branch || "default")}"
-            oninput="BifrostFlowEditor.setNodeCfg('${id}', 'default_branch', this.value)"
+            data-flow-input="text" data-key="default_branch" data-arg="${id}"
             class="bf-input w-full px-3 py-2 text-xs font-mono-tech"
           />
         </div>
@@ -1026,6 +1055,7 @@
     const node = flow.nodes.find((n) => n.id === oldId);
     if (!node) return;
     node.id = clean;
+    setDirty(true);
     flow.wires.forEach((w) => {
       if (w.from === oldId) w.from = clean;
       if (w.to === oldId) w.to = clean;
@@ -1045,6 +1075,7 @@
     if (!node) return;
     node.config = node.config || {};
     node.config[key] = val;
+    setDirty(true);
     syncRawTextarea(node);
     renderCanvas();
   }
@@ -1071,6 +1102,7 @@
         throw new Error("Config deve ser um objeto JSON.");
       }
       node.config = parsed;
+      setDirty(true);
       renderCanvas();
     } catch (err) {
       window.BifrostApp?.toast(`JSON de config inválido: ${err.message}`, "err");
@@ -1086,6 +1118,7 @@
     const flow = getActiveFlow();
     if (!flow || !flow.wires[idx]) return;
     const clean = branch.trim();
+    setDirty(true);
     if (clean) flow.wires[idx].branch = clean;
     else delete flow.wires[idx].branch;
     renderWiresSvg(flow);
@@ -1094,17 +1127,17 @@
   function openJsonModal() {
     const jsonStr = JSON.stringify(ed.doc, null, 2);
     window.BifrostApp?.openModal(
-      "Documento de Automações (JSON · Flow Engine v2)",
+      "Automações em JSON",
       `
       <div class="space-y-3">
         <textarea id="flow-doc-json-area" rows="14" class="bf-textarea w-full px-3 py-2 text-xs font-mono-tech">${escHtml(jsonStr)}</textarea>
         <div class="flex justify-between items-center">
-          <button type="button" onclick="BifrostApp.copyText(document.getElementById('flow-doc-json-area').value, 'JSON copiado')" class="bf-btn-secondary px-3 py-1.5 rounded-lg text-xs">
+          <button type="button" data-flow-click="copyJson" class="bf-btn-secondary px-3 py-1.5 rounded-lg text-xs">
             <i class="mdi mdi-content-copy mr-1"></i>Copiar
           </button>
           <div class="flex gap-2">
-            <button type="button" onclick="BifrostApp.closeModal()" class="bf-btn-secondary px-3.5 py-1.5 rounded-lg text-xs">Fechar</button>
-            <button type="button" onclick="BifrostFlowEditor.applyJsonModal()" class="bf-btn-primary px-4 py-1.5 rounded-lg text-xs">Aplicar JSON</button>
+            <button type="button" data-click="close" class="bf-btn-secondary px-3.5 py-1.5 rounded-lg text-xs">Fechar</button>
+            <button type="button" data-flow-click="applyJson" class="bf-btn-primary px-4 py-1.5 rounded-lg text-xs">Aplicar JSON</button>
           </div>
         </div>
       </div>
@@ -1116,7 +1149,10 @@
     const raw = document.getElementById("flow-doc-json-area")?.value || "";
     try {
       const parsed = JSON.parse(raw);
-      ed.doc = normalizeDoc(parsed);
+      const doc = normalizeDoc(parsed);
+      if (!doc) throw new Error('Esperado {"flows": [...]}.');
+      ed.doc = doc;
+      setDirty(true);
       ed.activeFlowId = ed.doc.flows[0]?.id || "";
       ed.selectedNodeId = null;
       ed.selectedWireIdx = null;
@@ -1155,7 +1191,7 @@
     if (!list) return;
 
     if (!filtered.length) {
-      list.innerHTML = `<p class="text-slate-500">Adicione um nó <span class="text-indigo-300">debug</span> no seu flow para inspecionar payloads ao vivo aqui.</p>`;
+      list.innerHTML = `<p class="text-slate-500">Adicione um nó <span class="text-indigo-300">Depurar</span> ao flow para ver aqui as mensagens que passam por ele.</p>`;
       return;
     }
 
@@ -1179,6 +1215,35 @@
     renderDebugLogs();
   }
 
+  // Nomes e IDs são dados: nada de interpolar em onclick=, usar data-*
+  const actions = {
+    click: {
+      addNode: (el) => addNode(el.dataset.arg),
+      deleteNode: (el) => deleteNode(el.dataset.arg),
+      deleteWire: (el) => deleteWire(Number(el.dataset.arg)),
+      applyJson: () => applyJsonModal(),
+      copyJson: () => window.BifrostApp?.copyText(document.getElementById("flow-doc-json-area").value, "JSON copiado"),
+    },
+    input: {
+      text: (el) => setNodeCfg(el.dataset.arg, el.dataset.key, el.value),
+      branch: (el) => updateWireBranch(Number(el.dataset.arg), el.value),
+    },
+    change: {
+      text: (el) => setNodeCfg(el.dataset.arg, el.dataset.key, el.value),
+      typed: (el) => setNodeCfgTyped(el.dataset.arg, el.dataset.key, el.value),
+      number: (el) => setNodeCfgNumber(el.dataset.arg, el.dataset.key, el.value),
+      rename: (el) => renameNode(el.dataset.arg, el.value),
+      raw: (el) => updateNodeRawConfig(el.dataset.arg, el.value),
+    },
+  };
+  for (const [type, map] of Object.entries(actions)) {
+    document.addEventListener(type, (evt) => {
+      const el = evt.target.closest?.(`[data-flow-${type}]`);
+      const action = el && map[el.getAttribute(`data-flow-${type}`)];
+      if (action) action(el);
+    });
+  }
+
   window.BifrostFlowEditor = {
     init,
     reloadFromDispatcher,
@@ -1189,19 +1254,9 @@
     toggleActiveFlow,
     createFlow,
     deleteActiveFlow,
-    addNode,
-    deleteNode,
-    deleteWire,
     autoLayout,
     fitToView,
-    renameNode,
-    setNodeCfg,
-    setNodeCfgNumber,
-    setNodeCfgTyped,
-    updateNodeRawConfig,
-    updateWireBranch,
     openJsonModal,
-    applyJsonModal,
     onDebugEvent,
     renderDebugLogs,
     clearDebugLogs,

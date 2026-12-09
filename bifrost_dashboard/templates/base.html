@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bifrost Dashboard</title>
+  <!-- Sem cache de histórico do htmx: ele copia o body (com tokens e dados) para o localStorage -->
+  <meta name="htmx-config" content='{"historyCacheSize":0,"refreshOnHistoryMiss":true}' />
+  <script>localStorage.removeItem("htmx-history-cache");</script>
 
   <!-- Fontes: Reddit Sans (Marca/Headings) + Inter (UI) + JetBrains Mono (Dados) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,10 +20,12 @@
   <link
     rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css"
+    integrity="sha384-HphS8cQyN+eYiJ5PMbzShG6qZdRtvHPVLPkYb8JwMkmNgaIxrFVDhQe3jIbq3EZ2"
+    crossorigin="anonymous"
   />
 
   <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/vendor/tailwind-3.4.16.js"></script>
   <script>
     tailwind.config = {
       darkMode: "class",
@@ -49,16 +54,17 @@
   </script>
 
   <!-- HTMX & Chart.js -->
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>
 
   <!-- Design System Bifrost -->
   <link rel="stylesheet" href="/static/css/bifrost.css" />
 
   <script>
     window.BIFROST_DEFAULTS = {
-      dispatcherUrl: {{ default_dispatcher_url | tojson }},
-      apiKey: {{ default_api_key | tojson }},
+      // Sem BIFROST_DISPATCHER_URL, usa o mesmo host da página (acesso pela LAN).
+      // A API Key nunca vem do servidor: quem abre a página não deve recebê-la.
+      dispatcherUrl: {{ default_dispatcher_url | tojson }} || `${location.protocol}//${location.hostname}:8000`,
       version: {{ version | tojson }},
     };
   </script>
@@ -125,7 +131,7 @@
           onclick="BifrostApp.toggleSidebar(false)"
         >
           <i class="mdi mdi-view-dashboard-outline text-lg"></i>
-          <span class="flex-1">Overview & Telemetria</span>
+          <span class="flex-1">Painel</span>
         </a>
 
         <a
@@ -138,7 +144,7 @@
           onclick="BifrostApp.toggleSidebar(false)"
         >
           <i class="mdi mdi-chip text-lg"></i>
-          <span class="flex-1">Dispositivos & Pairing</span>
+          <span class="flex-1">Dispositivos</span>
           <span
             id="nav-badge-devices"
             class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-bf-blue/20 text-sky-300 border border-bf-blue/40 tabular-nums"
@@ -155,7 +161,7 @@
           onclick="BifrostApp.toggleSidebar(false)"
         >
           <i class="mdi mdi-sitemap-outline text-lg"></i>
-          <span class="flex-1">Automações (Flows)</span>
+          <span class="flex-1">Automações</span>
         </a>
 
         <div class="px-3 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
@@ -172,7 +178,7 @@
           onclick="BifrostApp.toggleSidebar(false)"
         >
           <i class="mdi mdi-cog-outline text-lg"></i>
-          <span class="flex-1">Conexão & Config</span>
+          <span class="flex-1">Configurações</span>
         </a>
       </nav>
 
@@ -192,7 +198,7 @@
           <div class="flex items-center justify-between pt-1 border-t border-white/5 text-[11px]">
             <span class="text-slate-400 flex items-center gap-1">
               <i class="mdi mdi-lightning-bolt-outline text-sm text-bf-violet"></i>
-              WS /events
+              Tempo real
             </span>
             <span id="sidebar-ws-pill" class="font-medium text-slate-400">Desconectado</span>
           </div>
@@ -215,10 +221,10 @@
           </button>
           <div class="min-w-0">
             <h1 id="topbar-title" class="font-brand text-lg font-bold text-white truncate">
-              Overview & Telemetria
+              {{ {"overview": "Painel", "devices": "Dispositivos", "flows": "Automações", "settings": "Configurações"}[active_view] }}
             </h1>
             <p id="topbar-subtitle" class="text-xs text-slate-400 truncate hidden sm:block">
-              Estado em tempo real, histórico e simulador de mensagens
+              
             </p>
           </div>
         </div>
@@ -234,19 +240,9 @@
             class="hidden items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-bf-blue/20 text-sky-300 border border-bf-blue/50 bf-pulse-pairing cursor-pointer"
           >
             <i class="mdi mdi-radar text-sm"></i>
-            <span>Pairing</span>
+            <span>Pareando</span>
             <span id="topbar-pairing-timer" class="font-mono-tech tabular-nums">--s</span>
           </button>
-
-          <!-- Contador WS -->
-          <div
-            class="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-bf-surface/70 border border-white/10 text-xs text-slate-300 tabular-nums"
-            title="Eventos recebidos via WebSocket /events"
-          >
-            <i class="mdi mdi-pulse text-bf-blue text-sm"></i>
-            <span id="topbar-ws-count">0</span>
-            <span class="text-slate-500">ev</span>
-          </div>
 
           <!-- Status API -->
           <div
@@ -279,12 +275,12 @@
             </div>
             <div>
               <p class="text-sm font-semibold text-amber-200">
-                Dispatcher v2.0.0 não alcançável no momento
+                Sem conexão com a Dispatcher
               </p>
               <p class="text-xs text-amber-200/75 mt-0.5">
                 Não foi possível conectar em
                 <span id="offline-banner-url" class="font-mono-tech text-amber-100">http://localhost:8000</span>.
-                Verifique se a Dispatcher está rodando ou ajuste a URL/API Key.
+                Verifique se ela está rodando ou ajuste o endereço e a API Key.
               </p>
             </div>
           </div>
@@ -323,13 +319,14 @@
   <div
     id="bf-modal-backdrop"
     class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs items-center justify-center p-4"
-    onclick="if (event.target === this) BifrostApp.closeModal()"
+    onclick="if (event.target === this) BifrostApp.dismissModal()"
   >
     <div
       id="bf-modal-box"
       class="bf-card border-white/15 w-full max-w-lg shadow-2xl overflow-hidden"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="bf-modal-title"
     >
       <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
         <h3 id="bf-modal-title" class="font-brand text-base font-bold text-white">Modal</h3>
@@ -347,7 +344,7 @@
   </div>
 
   <!-- Toasts -->
-  <div id="bf-toast-stack" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"></div>
+  <div id="bf-toast-stack" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"></div>
 
   <!-- Scripts da Aplicação -->
   <script src="/static/js/api.js"></script>

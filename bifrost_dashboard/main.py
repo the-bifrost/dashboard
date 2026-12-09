@@ -24,10 +24,22 @@ app = FastAPI(
     title="Bifrost Dashboard",
     version=__version__,
     description="Interface web desacoplada para a Bifrost Dispatcher v2.0.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next: Any) -> Any:
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 def _base_context(request: Request, active_view: str) -> dict[str, Any]:
@@ -36,7 +48,6 @@ def _base_context(request: Request, active_view: str) -> dict[str, Any]:
         "active_view": active_view,
         "version": __version__,
         "default_dispatcher_url": config.default_dispatcher_url,
-        "default_api_key": config.default_api_key,
     }
 
 

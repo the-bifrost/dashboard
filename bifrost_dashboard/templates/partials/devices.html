@@ -12,7 +12,7 @@
         </div>
         <div>
           <div class="flex items-center gap-2.5 flex-wrap">
-            <h2 class="font-brand text-base font-bold text-white">Modo Pairing (Auto-Discovery)</h2>
+            <h2 class="font-brand text-base font-bold text-white">Parear um dispositivo novo</h2>
             <span
               id="pairing-status-pill"
               class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-300"
@@ -21,8 +21,7 @@
             </span>
           </div>
           <p class="text-xs text-slate-400 mt-1">
-            Abre uma janela temporária (<span class="font-mono-tech">GET/POST /onboarding/pairing</span>) para aceitar
-            mensagens <span class="font-mono-tech text-slate-300">type: "hello"</span> de novos nós ESP-NOW, LoRa ou MQTT.
+            Ative, ligue o dispositivo e aprove-o quando ele aparecer na lista abaixo.
           </p>
           <p
             id="pairing-feedback"
@@ -32,9 +31,9 @@
       </div>
 
       <div class="flex items-center gap-2.5 shrink-0">
-        <select id="pairing-ttl-select" class="bf-select px-2.5 py-2 text-xs">
-          <option value="60">60 seg</option>
-          <option value="120" selected>120 seg</option>
+        <select id="pairing-ttl-select" aria-label="Duração do pareamento" class="bf-select px-2.5 py-2 text-xs">
+          <option value="60">1 min</option>
+          <option value="120" selected>2 min</option>
           <option value="300">5 min</option>
           <option value="600">10 min</option>
         </select>
@@ -46,7 +45,7 @@
           class="bf-btn-primary px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2"
         >
           <i class="mdi mdi-access-point-plus text-base"></i>
-          <span id="pairing-btn-label">Ativar Pairing</span>
+          <span id="pairing-btn-label">Ativar pareamento</span>
         </button>
       </div>
     </div>
@@ -54,9 +53,9 @@
     <!-- Novo Dispositivo Manual -->
     <div class="lg:col-span-4 bf-card p-5 flex items-center justify-between gap-3">
       <div>
-        <h3 class="font-brand text-sm font-bold text-white">Pré-provisionamento</h3>
+        <h3 class="font-brand text-sm font-bold text-white">Cadastro manual</h3>
         <p class="text-xs text-slate-400 mt-1">
-          Cadastre manualmente e copie o token gerado 1x.
+          Gera o token para gravar no firmware.
         </p>
       </div>
       <button
@@ -65,7 +64,7 @@
         class="bf-btn-primary px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0"
       >
         <i class="mdi mdi-plus text-base"></i>
-        Novo Dispositivo
+        Novo dispositivo
       </button>
     </div>
   </section>
@@ -78,21 +77,19 @@
         <div>
           <h2 class="font-brand text-base font-bold text-white flex items-center gap-2">
             <i class="mdi mdi-inbox-arrow-down-outline text-bf-blue"></i>
-            Descobertos Aguardando Aprovação
+            Aguardando aprovação
             <span
               id="pending-count-badge"
               class="text-xs font-mono-tech px-2 py-0.5 rounded-full bg-bf-blue/15 text-sky-300 border border-bf-blue/30"
             >0</span>
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">
-            Atualizado ao vivo via <span class="font-mono-tech">WS device_discovered</span>
-          </p>
         </div>
         <button
           type="button"
           onclick="BifrostApp.loadPending()"
           class="bf-btn-secondary px-2.5 py-1.5 rounded-lg text-xs"
           title="Recarregar pendentes"
+          aria-label="Recarregar pendentes"
         >
           <i class="mdi mdi-refresh"></i>
         </button>
@@ -101,7 +98,7 @@
       <div id="pending-list" class="space-y-2.5">
         <div class="rounded-xl bg-bf-canvas/60 border border-dashed border-white/10 py-8 text-center text-xs text-slate-500">
           <i class="mdi mdi-radar text-2xl block mb-1.5 opacity-50"></i>
-          Nenhum dispositivo pendente. Ative o Modo Pairing para descobrir novos nós.
+          Nada aguardando. Ative o pareamento para encontrar dispositivos novos.
         </div>
       </div>
     </div>
@@ -112,11 +109,9 @@
         <div>
           <h2 class="font-brand text-base font-bold text-white flex items-center gap-2">
             <i class="mdi mdi-shield-alert-outline text-amber-400"></i>
-            Alertas de Acesso
+            Alertas de acesso
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">
-            Eventos <span class="font-mono-tech">auth_failed</span> e <span class="font-mono-tech">device_unregistered</span>
-          </p>
+          <p class="text-xs text-slate-400 mt-0.5">Mensagens recusadas desde que a página foi aberta.</p>
         </div>
         <button
           type="button"
@@ -130,23 +125,20 @@
       <div id="security-alerts-list" class="space-y-2 max-h-64 overflow-y-auto">
         <div class="rounded-xl bg-bf-canvas/60 border border-white/5 py-8 text-center text-xs text-slate-500">
           <i class="mdi mdi-shield-check-outline text-2xl text-emerald-400/60 block mb-1.5"></i>
-          Nenhum alerta de autenticação ou dispositivo não registrado.
+          Nenhum alerta.
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Tabela de Dispositivos Cadastrados (CRUD) -->
+  <!-- Tabela de Dispositivos cadastrados (CRUD) -->
   <section class="bf-card p-5 space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h2 class="font-brand text-base font-bold text-white flex items-center gap-2">
           <i class="mdi mdi-devices text-bf-blue"></i>
-          Dispositivos Cadastrados
+          Dispositivos cadastrados
         </h2>
-        <p class="text-xs text-slate-400 mt-0.5">
-          Registro persistido na Dispatcher (<span class="font-mono-tech">GET / POST / PUT / DELETE /devices</span>)
-        </p>
       </div>
       <div class="relative">
         <i class="mdi mdi-magnify text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 text-sm"></i>
@@ -154,6 +146,7 @@
           id="dev-search"
           type="text"
           placeholder="Buscar dispositivo…"
+          aria-label="Buscar dispositivo"
           oninput="BifrostApp.renderDevicesTable()"
           class="bf-input pl-8 pr-3 py-1.5 text-xs w-52"
         />
@@ -164,9 +157,9 @@
       <table class="w-full text-left text-xs">
         <thead class="bg-bf-dark/90 text-slate-400 uppercase text-[10px] tracking-wider">
           <tr>
-            <th class="px-4 py-3">Device ID</th>
+            <th class="px-4 py-3">Nome (ID)</th>
             <th class="px-4 py-3">Protocolo</th>
-            <th class="px-4 py-3">Configuração / Endereçamento</th>
+            <th class="px-4 py-3">Endereço</th>
             <th class="px-4 py-3 text-right">Ações</th>
           </tr>
         </thead>
